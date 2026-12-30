@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Loader2, Repeat2, Trash2 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -19,7 +19,14 @@ import {
   type StatementTransaction,
 } from '@/hooks/useFinanceData';
 import { cn } from '@/lib/cn';
-import { formatLongMonthLabel, formatMonthLabel, shiftMonth } from '@/lib/dates';
+import {
+  currentMonthKey,
+  formatLongMonthLabel,
+  formatMonthLabel,
+  monthKeyFromDate,
+  shiftMonth,
+  todayISODate,
+} from '@/lib/dates';
 import { getCategoryIcon } from '@/lib/icons';
 import { formatBRL, formatCentsForInput, parseBRLToCents } from '@/lib/money';
 import type { RecurringEditScope, TransactionStatus } from '@/types/database';
@@ -30,50 +37,108 @@ export interface EditTransactionSheetProps {
   onOpenChange: (open: boolean) => void;
 }
 
+export interface EditTransactionInitialState {
+  title: string;
+  amountText: string;
+  categoryId: string | null;
+  occurredOn: string;
+  competenceMonth: string;
+  status: TransactionStatus;
+  notes: string;
+  editScope: RecurringEditScope;
+}
+
+function resolveSafeCompetenceMonth(
+  competenceMonth: string | null | undefined,
+  occurredOn: string | null | undefined,
+): string {
+  const candidates = [competenceMonth, occurredOn];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      return monthKeyFromDate(candidate);
+    } catch {
+      // Tenta o próximo fallback
+    }
+  }
+  return currentMonthKey();
+}
+
+export function buildEditTransactionInitialState(
+  transaction: StatementTransaction,
+): EditTransactionInitialState {
+  const occurredOn =
+    typeof transaction.occurred_on === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(transaction.occurred_on)
+      ? transaction.occurred_on
+      : todayISODate();
+
+  return {
+    title: transaction.title ?? '',
+    amountText: formatCentsForInput(transaction.amount_cents),
+    categoryId: transaction.category_id ?? null,
+    occurredOn,
+    competenceMonth: resolveSafeCompetenceMonth(transaction.competence_month, occurredOn),
+    status: transaction.status === 'pending' ? 'pending' : 'paid',
+    notes: transaction.notes ?? '',
+    editScope: 'this_month',
+  };
+}
+
 export function EditTransactionSheet({
   transaction,
   open,
   onOpenChange,
 }: EditTransactionSheetProps) {
+  if (!transaction) {
+    return null;
+  }
+
+  return (
+    <EditTransactionForm
+      key={transaction.id}
+      transaction={transaction}
+      open={open}
+      onOpenChange={onOpenChange}
+    />
+  );
+}
+
+interface EditTransactionFormProps {
+  transaction: StatementTransaction;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+function EditTransactionForm({
+  transaction,
+  open,
+  onOpenChange,
+}: EditTransactionFormProps) {
   const { showToast } = useToast();
-  const kind = transaction?.kind ?? 'expense';
-  const { data: categories = [] } = useCategories(kind);
+  const { data: categories = [] } = useCategories(transaction.kind);
 
   const updateTransaction = useUpdateTransaction();
   const updateRecurringScope = useUpdateRecurringRuleScope();
   const toggleTransactionPaid = useToggleTransactionPaid();
   const deleteTransaction = useDeleteTransaction();
 
-  const [title, setTitle] = useState('');
-  const [amountText, setAmountText] = useState('');
-  const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [occurredOn, setOccurredOn] = useState('');
-  const [competenceMonth, setCompetenceMonth] = useState('');
-  const [status, setStatus] = useState<TransactionStatus>('paid');
-  const [notes, setNotes] = useState('');
-  const [editScope, setEditScope] = useState<RecurringEditScope>('this_month');
+  const [initialState] = useState<EditTransactionInitialState>(() =>
+    buildEditTransactionInitialState(transaction),
+  );
+
+  const [title, setTitle] = useState(initialState.title);
+  const [amountText, setAmountText] = useState(initialState.amountText);
+  const [categoryId, setCategoryId] = useState<string | null>(initialState.categoryId);
+  const [occurredOn, setOccurredOn] = useState(initialState.occurredOn);
+  const [competenceMonth, setCompetenceMonth] = useState(initialState.competenceMonth);
+  const [status, setStatus] = useState<TransactionStatus>(initialState.status);
+  const [notes, setNotes] = useState(initialState.notes);
+  const [editScope, setEditScope] = useState<RecurringEditScope>(initialState.editScope);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  useEffect(() => {
-    if (!transaction || !open) return;
-    setTitle(transaction.title);
-    setAmountText(formatCentsForInput(transaction.amount_cents));
-    setCategoryId(transaction.category_id);
-    setOccurredOn(transaction.occurred_on);
-    setCompetenceMonth(transaction.competence_month);
-    setStatus(transaction.status);
-    setNotes(transaction.notes ?? '');
-    setEditScope('this_month');
-    setError(null);
-    setConfirmingDelete(false);
-  }, [open, transaction]);
-
-  if (!transaction) {
-    return null;
-  }
-
-  const isRecurring = transaction.recurring_rule_id !== null;
+  const baseCompetenceMonth = initialState.competenceMonth;
+  const isRecurring = Boolean(transaction.recurring_rule_id);
   const parsedCents = parseBRLToCents(amountText);
   const isSaving =
     updateTransaction.isPending ||
@@ -115,7 +180,7 @@ export function EditTransactionSheet({
       if (isRecurring && editScope === 'this_and_future' && transaction.recurring_rule_id) {
         await updateRecurringScope.mutateAsync({
           ruleId: transaction.recurring_rule_id,
-          effectiveMonth: transaction.competence_month,
+          effectiveMonth: baseCompetenceMonth,
           scope: 'this_and_future',
           title: trimmedTitle,
           categoryId,
@@ -133,7 +198,7 @@ export function EditTransactionSheet({
 
         showToast({
           title: 'Conta fixa atualizada',
-          description: `${trimmedTitle} · A partir de ${formatMonthLabel(transaction.competence_month, 'short')}`,
+          description: `${trimmedTitle} · A partir de ${formatMonthLabel(baseCompetenceMonth, 'short')}`,
           variant: 'success',
         });
       } else {
@@ -226,7 +291,7 @@ export function EditTransactionSheet({
                       aria-pressed={editScope === 'this_and_future'}
                       onClick={() => {
                         setEditScope('this_and_future');
-                        setCompetenceMonth(transaction.competence_month);
+                        setCompetenceMonth(baseCompetenceMonth);
                       }}
                       className={cn(
                         'cursor-pointer rounded-[8px] border py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-brand',
@@ -240,8 +305,8 @@ export function EditTransactionSheet({
                   </div>
                   <p className="text-[11px] leading-relaxed text-fg-muted">
                     {editScope === 'this_month'
-                      ? `Altera apenas ${formatLongMonthLabel(transaction.competence_month)} e marca o item como Ajustada.`
-                      : `Aplica em ${formatLongMonthLabel(transaction.competence_month)} e nos próximos meses ainda pendentes; lançamentos já pagos não são alterados.`}
+                      ? `Altera apenas ${formatLongMonthLabel(baseCompetenceMonth)} e marca o item como Ajustada.`
+                      : `Aplica em ${formatLongMonthLabel(baseCompetenceMonth)} e nos próximos meses ainda pendentes; lançamentos já pagos não são alterados.`}
                   </p>
                 </div>
               ) : null}
