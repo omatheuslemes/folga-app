@@ -72,6 +72,31 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     min-height: 100%;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  html,
+  body,
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+
+  input[type="date"] {
+    min-width: 0;
+    max-width: 100%;
   }
 
   * {
@@ -99,6 +124,10 @@
 
 .pr-safe {
   padding-right: env(safe-area-inset-right, 0px);
+}
+
+.folga-sheet-scroll {
+  -webkit-overflow-scrolling: touch;
 }
 
 @keyframes folga-overlay-in {

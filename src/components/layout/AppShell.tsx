@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import {
   CreditCard,
@@ -64,6 +64,8 @@ export function AppShell() {
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine,
   );
+  const [navCompact, setNavCompact] = useState(false);
+  const lastScrollYRef = useRef(0);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -78,6 +80,35 @@ export function AppShell() {
     };
   }, []);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    lastScrollYRef.current = window.scrollY;
+
+    const handleScroll = () => {
+      if (document.body.style.position === 'fixed') {
+        return;
+      }
+      const currentY = Math.max(0, window.scrollY);
+      const lastY = lastScrollYRef.current;
+
+      if (currentY <= 48) {
+        setNavCompact(false);
+        lastScrollYRef.current = currentY;
+      } else if (currentY - lastY > 6) {
+        setNavCompact(true);
+        lastScrollYRef.current = currentY;
+      } else if (lastY - currentY > 6) {
+        setNavCompact(false);
+        lastScrollYRef.current = currentY;
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+    };
+  }, []);
+
   const openQuickAdd = useCallback((options?: OpenQuickAddOptions) => {
     setQuickAddTab(options?.tab ?? 'expense');
     setQuickAddDate(options?.date);
@@ -85,9 +116,6 @@ export function AppShell() {
   }, []);
 
   const quickAddValue = useMemo<QuickAddContextValue>(() => ({ openQuickAdd }), [openQuickAdd]);
-
-  const leftMobileItems = NAV_ITEMS.slice(0, 2);
-  const rightMobileItems = NAV_ITEMS.slice(2, 4);
 
   return (
     <QuickAddContext.Provider value={quickAddValue}>
@@ -180,81 +208,84 @@ export function AppShell() {
             </div>
           ) : null}
 
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:px-8 md:py-8 md:pb-8">
+          <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] md:px-8 md:py-8 md:pb-8">
             <Outlet />
           </main>
         </div>
 
-        {/* Mobile Bottom Navigation */}
-        <nav
-          aria-label="Navegação inferior"
-          className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/96 backdrop-blur-sm md:hidden"
-        >
-          <div className="grid h-16 grid-cols-5 items-center px-1.5">
-            {leftMobileItems.map(({ to, shortLabel, Icon, end }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={end}
-                className={({ isActive }) =>
-                  cn(
-                    'flex h-12 flex-col items-center justify-center gap-1 rounded-[10px] text-[10px] font-medium transition focus-visible:outline-2 focus-visible:outline-brand',
-                    isActive ? 'text-fg' : 'text-fg-muted',
-                  )
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <Icon
-                      className={cn(
-                        'h-5 w-5',
-                        isActive ? 'stroke-[2.2] text-positive' : 'stroke-[1.8]',
-                      )}
-                    />
-                    <span className="leading-none">{shortLabel}</span>
-                  </>
-                )}
-              </NavLink>
-            ))}
+        {/* Mobile Floating Bento Navigation */}
+        <div className="pointer-events-none fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom,0px)+12px)] z-40 md:hidden">
+          <div className="mx-auto flex max-w-md items-center justify-between gap-2.5">
+            <nav
+              aria-label="Navegação principal mobile"
+              className={cn(
+                'pointer-events-auto flex min-w-0 items-center gap-1 rounded-full border border-border bg-surface/85 backdrop-blur-md shadow-[0_8px_28px_-6px_rgba(16,26,16,0.14)] dark:shadow-[0_10px_30px_-6px_rgba(0,0,0,0.55)] transition-all duration-200 ease-out',
+                navCompact ? 'translate-y-1 p-1 opacity-95' : 'translate-y-0 p-1.5 opacity-100',
+              )}
+            >
+              {NAV_ITEMS.map(({ to, label, shortLabel, Icon, end }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  aria-label={shortLabel}
+                  title={label}
+                  className={({ isActive }) =>
+                    cn(
+                      'inline-flex shrink-0 items-center justify-center rounded-full border transition-all duration-200 ease-out focus-visible:outline-2 focus-visible:outline-brand',
+                      isActive
+                        ? cn(
+                            'border-transparent bg-[#163300] text-white dark:border-border dark:bg-surface-subtle dark:text-lime',
+                            navCompact
+                              ? 'h-9 w-10 gap-0 px-0'
+                              : 'h-11 gap-1.5 px-3.5 text-xs font-semibold whitespace-nowrap',
+                          )
+                        : cn(
+                            'border-transparent text-fg-muted hover:text-fg',
+                            navCompact ? 'h-9 w-9' : 'h-11 w-10',
+                          ),
+                    )
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <Icon
+                        className={cn(
+                          'shrink-0 transition-all duration-200',
+                          isActive
+                            ? 'h-[18px] w-[18px] stroke-[2.2] text-lime'
+                            : 'h-5 w-5 stroke-[1.8]',
+                        )}
+                      />
+                      {isActive ? (
+                        <span
+                          className={cn(
+                            'overflow-hidden whitespace-nowrap leading-none transition-all duration-200 ease-out',
+                            navCompact ? 'max-w-0 opacity-0' : 'max-w-[104px] opacity-100',
+                          )}
+                        >
+                          {shortLabel}
+                        </span>
+                      ) : null}
+                    </>
+                  )}
+                </NavLink>
+              ))}
+            </nav>
 
-            <div className="flex items-center justify-center">
-              <button
-                type="button"
-                aria-label="Novo lançamento"
-                onClick={() => openQuickAdd()}
-                className="inline-flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl bg-lime text-lime-fg transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-              >
-                <Plus className="h-6 w-6 stroke-[2.5]" />
-              </button>
-            </div>
-
-            {rightMobileItems.map(({ to, shortLabel, Icon, end }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={end}
-                className={({ isActive }) =>
-                  cn(
-                    'flex h-12 flex-col items-center justify-center gap-1 rounded-[10px] text-[10px] font-medium transition focus-visible:outline-2 focus-visible:outline-brand',
-                    isActive ? 'text-fg' : 'text-fg-muted',
-                  )
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <Icon
-                      className={cn(
-                        'h-5 w-5',
-                        isActive ? 'stroke-[2.2] text-positive' : 'stroke-[1.8]',
-                      )}
-                    />
-                    <span className="leading-none">{shortLabel}</span>
-                  </>
-                )}
-              </NavLink>
-            ))}
+            <button
+              type="button"
+              aria-label="Novo lançamento"
+              onClick={() => openQuickAdd()}
+              className={cn(
+                'pointer-events-auto inline-flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center rounded-2xl bg-[#9FE870] text-[#163300] shadow-[0_8px_24px_-4px_rgba(22,51,0,0.28)] dark:shadow-[0_10px_28px_-4px_rgba(0,0,0,0.55)] transition-transform duration-200 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+                navCompact && 'scale-95',
+              )}
+            >
+              <Plus className="h-6 w-6 stroke-[2.5]" />
+            </button>
           </div>
-        </nav>
+        </div>
 
         <QuickAddSheet
           open={quickAddOpen}

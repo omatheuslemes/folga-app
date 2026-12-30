@@ -330,7 +330,7 @@ export function RecurringSettingsPage() {
                               setSavedFeedback(null);
                               setFormError(null);
                             }}
-                            className="font-money h-10 w-full rounded-[10px] border border-border bg-bg px-3 text-sm font-semibold text-fg placeholder:text-fg-muted/70 transition focus:border-brand focus:outline-none"
+                            className="font-money h-10 w-full min-w-0 max-w-full rounded-[10px] border border-border bg-bg px-3 text-base font-semibold text-fg placeholder:text-fg-muted/70 transition focus:border-brand focus:outline-none md:text-sm"
                           />
                         </div>
                       </div>

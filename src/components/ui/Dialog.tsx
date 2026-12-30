@@ -1,11 +1,17 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import type { ComponentPropsWithoutRef } from 'react';
+import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 import { cn } from '@/lib/cn';
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
 export const DialogClose = DialogPrimitive.Close;
+
+function DialogBodyScrollLock() {
+  useBodyScrollLock(true);
+  return null;
+}
 
 export function DialogOverlay({
   className,
@@ -14,7 +20,7 @@ export function DialogOverlay({
   return (
     <DialogPrimitive.Overlay
       className={cn(
-        'folga-dialog-overlay fixed inset-0 z-50 bg-[#0D110E]/55 backdrop-blur-[2px]',
+        'folga-dialog-overlay fixed inset-0 z-50 bg-[#0D110E]/55 backdrop-blur-[2px] touch-none overscroll-none',
         className,
       )}
       {...props}
@@ -35,20 +41,21 @@ export function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         className={cn(
-          'folga-dialog-content fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] w-full flex-col overflow-y-auto rounded-t-2xl border border-border bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] text-fg focus:outline-none md:inset-auto md:top-1/2 md:left-1/2 md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:p-6 md:pb-6',
+          'folga-dialog-content fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] w-full max-w-full flex-col overflow-x-hidden overflow-y-auto overscroll-none rounded-t-2xl border border-border bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] text-fg focus:outline-none md:inset-auto md:top-1/2 md:left-1/2 md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:p-6 md:pb-6',
           className,
         )}
         {...props}
       >
+        <DialogBodyScrollLock />
         <div
           aria-hidden="true"
-          className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-border md:hidden"
+          className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-border touch-none select-none md:hidden"
         />
         {children}
         {showCloseButton ? (
           <DialogPrimitive.Close
             aria-label="Fechar janela"
-            className="absolute top-4 right-4 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[10px] text-fg-muted transition hover:bg-surface-subtle hover:text-fg focus-visible:outline-2 focus-visible:outline-brand"
+            className="absolute top-4 right-4 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[10px] text-fg-muted touch-none transition hover:bg-surface-subtle hover:text-fg focus-visible:outline-2 focus-visible:outline-brand"
           >
             <X className="h-4 w-4" />
           </DialogPrimitive.Close>
@@ -62,7 +69,12 @@ export function DialogHeader({
   className,
   ...props
 }: ComponentPropsWithoutRef<'div'>) {
-  return <div className={cn('mb-4 flex flex-col gap-1 pr-9', className)} {...props} />;
+  return (
+    <div
+      className={cn('mb-4 flex shrink-0 flex-col gap-1 pr-9 touch-none select-none', className)}
+      {...props}
+    />
+  );
 }
 
 export function DialogTitle({

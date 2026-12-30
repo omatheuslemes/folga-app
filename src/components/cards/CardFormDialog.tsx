@@ -150,96 +150,109 @@ export function CardFormDialog({ open, onOpenChange, card }: CardFormDialogProps
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby="card-form-description" className="md:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{isEditing ? 'Editar cartão' : 'Novo cartão'}</DialogTitle>
-          <DialogDescription id="card-form-description" className="text-xs">
-            Defina o nome e a cor de identificação usada nas faturas e no extrato.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent
+        aria-describedby="card-form-description"
+        className="flex max-h-[90dvh] flex-col overflow-hidden overflow-x-hidden overscroll-none p-0 pt-3 pb-0 md:max-w-md md:p-0 md:pb-0"
+      >
+        <form
+          onSubmit={(e) => void handleSubmit(e)}
+          noValidate
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        >
+          <div className="shrink-0 touch-none select-none px-5 pb-3 md:px-6 md:pt-5">
+            <DialogHeader className="mb-1 pr-9">
+              <DialogTitle>{isEditing ? 'Editar cartão' : 'Novo cartão'}</DialogTitle>
+              <DialogDescription id="card-form-description" className="text-xs">
+                Defina o nome e a cor de identificação usada nas faturas e no extrato.
+              </DialogDescription>
+            </DialogHeader>
+          </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} noValidate className="flex flex-col gap-4">
-          <div
-            className="flex items-center gap-3 rounded-2xl border border-border bg-bg p-3.5"
-            aria-hidden="true"
-          >
-            <span
-              className="h-10 w-2 rounded-full"
-              style={{ backgroundColor: HEX_COLOR_PATTERN.test(hexInput) ? hexInput : color }}
-            />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-fg">
-                {name.trim() || 'Prévia do cartão'}
-              </p>
-              <p className="font-money text-[11px] text-fg-muted">
-                {HEX_COLOR_PATTERN.test(hexInput) ? hexInput.toUpperCase() : color}
-              </p>
+          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y folga-sheet-scroll px-5 pb-4 md:px-6">
+            <div className="flex min-w-0 max-w-full flex-col gap-4">
+              <div
+                className="flex items-center gap-3 rounded-2xl border border-border bg-bg p-3.5"
+                aria-hidden="true"
+              >
+                <span
+                  className="h-10 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: HEX_COLOR_PATTERN.test(hexInput) ? hexInput : color }}
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-fg">
+                    {name.trim() || 'Prévia do cartão'}
+                  </p>
+                  <p className="font-money text-[11px] text-fg-muted">
+                    {HEX_COLOR_PATTERN.test(hexInput) ? hexInput.toUpperCase() : color}
+                  </p>
+                </div>
+              </div>
+
+              <Input
+                label="Nome do cartão"
+                placeholder="Ex.: Nubank, Itaú, Inter"
+                maxLength={40}
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (error) setError(null);
+                }}
+              />
+
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-medium text-fg">Cor do banco</span>
+                <div className="flex flex-wrap gap-2">
+                  {CARD_COLOR_SWATCHES.map((swatch) => {
+                    const active = color.toUpperCase() === swatch.hex.toUpperCase();
+                    return (
+                      <button
+                        key={swatch.hex}
+                        type="button"
+                        aria-label={`Cor ${swatch.label}`}
+                        aria-pressed={active}
+                        onClick={() => handleSelectSwatch(swatch.hex)}
+                        className={cn(
+                          'h-8 w-8 cursor-pointer rounded-full border-2 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+                          active ? 'scale-105 border-fg' : 'border-transparent hover:scale-105',
+                        )}
+                        style={{ backgroundColor: swatch.hex }}
+                      />
+                    );
+                  })}
+                </div>
+                <Input
+                  label="Cor hexadecimal (opcional)"
+                  placeholder="#163300"
+                  maxLength={7}
+                  className="font-money"
+                  value={hexInput}
+                  onChange={(e) => handleHexChange(e.target.value)}
+                />
+              </div>
+
+              {card && !card.is_archived && futureCount > 0 ? (
+                <div
+                  role="note"
+                  className="flex items-start gap-2 rounded-[10px] border border-warning/30 bg-warning-soft px-3 py-2.5 text-xs text-warning"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <p className="leading-relaxed">
+                    Este cartão possui <strong className="font-money">{futureCount}</strong>{' '}
+                    {futureCount === 1 ? 'parcela' : 'parcelas'} em meses futuros. Arquivar apenas
+                    oculta o cartão para novas compras e não apaga parcelas já lançadas.
+                  </p>
+                </div>
+              ) : null}
+
+              {error ? (
+                <p role="alert" className="rounded-[10px] bg-danger-soft px-3 py-2 text-xs text-danger">
+                  {error}
+                </p>
+              ) : null}
             </div>
           </div>
 
-          <Input
-            label="Nome do cartão"
-            placeholder="Ex.: Nubank, Itaú, Inter"
-            maxLength={40}
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              if (error) setError(null);
-            }}
-          />
-
-          <div className="flex flex-col gap-2">
-            <span className="text-xs font-medium text-fg">Cor do banco</span>
-            <div className="flex flex-wrap gap-2">
-              {CARD_COLOR_SWATCHES.map((swatch) => {
-                const active = color.toUpperCase() === swatch.hex.toUpperCase();
-                return (
-                  <button
-                    key={swatch.hex}
-                    type="button"
-                    aria-label={`Cor ${swatch.label}`}
-                    aria-pressed={active}
-                    onClick={() => handleSelectSwatch(swatch.hex)}
-                    className={cn(
-                      'h-8 w-8 cursor-pointer rounded-full border-2 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
-                      active ? 'scale-105 border-fg' : 'border-transparent hover:scale-105',
-                    )}
-                    style={{ backgroundColor: swatch.hex }}
-                  />
-                );
-              })}
-            </div>
-            <Input
-              label="Cor hexadecimal (opcional)"
-              placeholder="#163300"
-              maxLength={7}
-              className="font-money"
-              value={hexInput}
-              onChange={(e) => handleHexChange(e.target.value)}
-            />
-          </div>
-
-          {card && !card.is_archived && futureCount > 0 ? (
-            <div
-              role="note"
-              className="flex items-start gap-2 rounded-[10px] border border-warning/30 bg-warning-soft px-3 py-2.5 text-xs text-warning"
-            >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <p className="leading-relaxed">
-                Este cartão possui <strong className="font-money">{futureCount}</strong>{' '}
-                {futureCount === 1 ? 'parcela' : 'parcelas'} em meses futuros. Arquivar apenas
-                oculta o cartão para novas compras e não apaga parcelas já lançadas.
-              </p>
-            </div>
-          ) : null}
-
-          {error ? (
-            <p role="alert" className="rounded-[10px] bg-danger-soft px-3 py-2 text-xs text-danger">
-              {error}
-            </p>
-          ) : null}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <div className="shrink-0 touch-none select-none flex flex-wrap items-center justify-between gap-2 border-t border-border bg-surface px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] md:px-6 md:pb-4">
             {card ? (
               <Button
                 variant="ghost"

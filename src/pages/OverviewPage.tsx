@@ -14,7 +14,6 @@ import {
   PieChart,
   Plus,
   RefreshCw,
-  TrendingUp,
   Wallet,
 } from 'lucide-react';
 import { useQuickAdd } from '@/components/layout/AppShell';
@@ -55,9 +54,8 @@ function OverviewSkeleton() {
       aria-busy="true"
       aria-label="Carregando visão geral"
     >
-      <div className="h-44 animate-pulse rounded-2xl border border-border bg-surface lg:col-span-5" />
-      <div className="h-44 animate-pulse rounded-2xl border border-border bg-surface lg:col-span-4" />
-      <div className="h-44 animate-pulse rounded-2xl border border-border bg-surface md:col-span-2 lg:col-span-3" />
+      <div className="h-36 animate-pulse rounded-2xl border border-border bg-surface lg:col-span-7" />
+      <div className="h-36 animate-pulse rounded-2xl border border-border bg-surface lg:col-span-5" />
       <div className="h-72 animate-pulse rounded-2xl border border-border bg-surface lg:col-span-7" />
       <div className="h-72 animate-pulse rounded-2xl border border-border bg-surface lg:col-span-5" />
       <div className="h-40 animate-pulse rounded-2xl border border-border bg-surface lg:col-span-12" />
@@ -82,6 +80,10 @@ export function OverviewPage() {
 
   const isCurrentMonth = monthKey === thisMonth;
   const monthLabel = formatMonthLabel(monthKey, 'long');
+  const isSameYear = monthKey.slice(0, 4) === thisMonth.slice(0, 4);
+  const monthNameOnly = isSameYear
+    ? (monthLabel.split(' de ')[0] ?? monthLabel)
+    : formatMonthLabel(monthKey, 'short');
 
   const isLoading = statementQuery.isLoading || balanceQuery.isLoading;
   const isError = statementQuery.isError || balanceQuery.isError;
@@ -118,6 +120,11 @@ export function OverviewPage() {
       }),
     [currentBalanceCents, monthKey, summary, thisMonth],
   );
+
+  const saldoPrevistoCents = projected.headlineCents;
+  const pendingDeltaCents = saldoPrevistoCents - currentBalanceCents;
+  const hasAnyPendingAmounts =
+    summary.incomePendingCents !== 0 || summary.expensePendingCents !== 0;
 
   const allCardInstallments = useMemo(() => {
     if (!statement) return [];
@@ -306,71 +313,85 @@ export function OverviewPage() {
           aria-label="Resumo financeiro"
           className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-12"
         >
-          {/* 1. Card Hero — Saldo atual */}
-          <Card className="border-transparent bg-[#163300] text-[#F4F6F4] lg:col-span-5">
-            <CardHeader>
-              <div>
-                <CardTitle className="text-[#DCEAD5]">Saldo atual</CardTitle>
-                <CardDescription className="mt-0.5 text-[#A7C29B]">
-                  Saldo inicial somado aos movimentos pagos
-                </CardDescription>
+          {/* 1. Card Hero unificado — Caixa (Saldo atual + previsão integrada) */}
+          <Card className="flex flex-col justify-between overflow-hidden lg:col-span-7">
+            <div className="p-4 pb-3.5 sm:p-5 sm:pb-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-fg-muted">
+                  <Wallet className="h-3.5 w-3.5 shrink-0" />
+                  Saldo atual
+                </span>
+                <Link
+                  to="/fixas?tab=preferencias"
+                  className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-fg-muted underline-offset-2 transition hover:text-fg hover:underline"
+                >
+                  <span>Ajustar</span>
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
               </div>
-              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#9FE870] text-[#163300]">
-                <Wallet className="h-4 w-4" />
-              </span>
-            </CardHeader>
-            <CardContent className="pt-2">
               <p
                 className={cn(
-                  'font-money text-3xl font-semibold tracking-tight',
-                  currentBalanceCents >= 0 ? 'text-[#9FE870]' : 'text-[#FF9E8E]',
+                  'font-money mt-2 text-3xl font-semibold tracking-tight sm:text-4xl',
+                  currentBalanceCents >= 0 ? 'text-positive' : 'text-danger',
                 )}
               >
                 {formatBRL(currentBalanceCents)}
               </p>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#BFD4B6]">
-                <span className="font-money">
-                  Base: {formatBRL(balanceQuery.data?.openingBalanceCents ?? 0)}
-                </span>
-                <Link
-                  to="/fixas?tab=preferencias"
-                  className="inline-flex items-center gap-1 font-medium text-[#DCEAD5] underline-offset-2 hover:underline"
-                >
-                  <span>Ajustar saldo inicial</span>
-                  <ArrowRight className="h-3 w-3" />
-                </Link>
-              </div>
-            </CardContent>
+            </div>
+
+            <div className="border-t border-border px-4 py-2.5 sm:px-5">
+              {isCurrentMonth ? (
+                saldoPrevistoCents === currentBalanceCents ? (
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-positive">
+                    <Check className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">
+                      {hasAnyPendingAmounts
+                        ? `Pendências compensadas em ${monthNameOnly} · saldo mantido`
+                        : `Sem pendências em ${monthNameOnly} · caixa em dia`}
+                    </span>
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+                    <span className="text-fg-muted">
+                      Previsto no mês:{' '}
+                      <strong
+                        className={cn(
+                          'font-money text-sm font-semibold',
+                          saldoPrevistoCents >= 0 ? 'text-fg' : 'text-danger',
+                        )}
+                      >
+                        {formatBRL(saldoPrevistoCents)}
+                      </strong>
+                    </span>
+                    <span
+                      className={cn(
+                        'font-money text-xs font-medium',
+                        pendingDeltaCents < 0 ? 'text-warning' : 'text-positive',
+                      )}
+                    >
+                      {pendingDeltaCents < 0 ? '− ' : '+ '}
+                      {formatBRL(Math.abs(pendingDeltaCents))} pendentes
+                    </span>
+                  </div>
+                )
+              ) : (
+                <p className="truncate text-xs text-fg-muted">
+                  Resultado previsto de {monthNameOnly}:{' '}
+                  <strong
+                    className={cn(
+                      'font-money text-sm font-semibold',
+                      projected.headlineCents >= 0 ? 'text-positive' : 'text-danger',
+                    )}
+                  >
+                    {formatBRL(projected.headlineCents, { showSign: true })}
+                  </strong>
+                </p>
+              )}
+            </div>
           </Card>
 
-          {/* 2. Card Hero — Saldo previsto / Resultado previsto do mês */}
-          <Card className="lg:col-span-4">
-            <CardHeader>
-              <div>
-                <CardTitle>{projected.headlineLabel}</CardTitle>
-                <CardDescription className="mt-0.5">{projected.helperText}</CardDescription>
-              </div>
-              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-surface-subtle text-fg-muted">
-                <TrendingUp className="h-4 w-4" />
-              </span>
-            </CardHeader>
-            <CardContent className="pt-2">
-              <p
-                className={cn(
-                  'font-money text-3xl font-semibold tracking-tight',
-                  projected.headlineCents >= 0 ? 'text-fg' : 'text-danger',
-                )}
-              >
-                {formatBRL(projected.headlineCents)}
-              </p>
-              <p className="font-money mt-3 text-xs text-fg-muted">
-                Resultado do mês: {formatBRL(summary.monthNetExpectedCents, { showSign: true })}
-              </p>
-            </CardContent>
-          </Card>
-
-          {/* 3. Resumo Entradas vs. Saídas */}
-          <Card className="md:col-span-2 lg:col-span-3">
+          {/* 2. Resumo Entradas vs. Saídas */}
+          <Card className="lg:col-span-5">
             <CardHeader>
               <CardTitle>Entradas vs. Saídas</CardTitle>
             </CardHeader>

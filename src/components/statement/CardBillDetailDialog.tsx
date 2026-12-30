@@ -41,9 +41,9 @@ export function CardBillDetailDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby="card-bill-detail-description"
-        className="flex max-h-[90dvh] flex-col overflow-hidden p-0 pt-3 pb-0 md:max-w-lg md:p-0 md:pb-0"
+        className="flex max-h-[90dvh] flex-col overflow-hidden overflow-x-hidden overscroll-none p-0 pt-3 pb-0 md:max-w-lg md:p-0 md:pb-0"
       >
-        <div className="shrink-0 px-5 pb-3 md:px-6 md:pt-5">
+        <div className="shrink-0 touch-none select-none px-5 pb-3 md:px-6 md:pt-5">
           <DialogHeader className="mb-0 pr-9">
             <div className="flex items-center gap-2.5">
               <span
@@ -63,7 +63,8 @@ export function CardBillDetailDialog({
           </DialogHeader>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4 md:px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y folga-sheet-scroll px-5 pb-4 md:px-6">
+          <div className="flex min-w-0 max-w-full flex-col gap-4">
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-bg p-4">
             <div>
               <p className="text-xs text-fg-muted">
@@ -120,7 +121,7 @@ export function CardBillDetailDialog({
             )}
           </div>
 
-          <div className="mt-4 flex items-start gap-2 rounded-[10px] border border-border bg-surface-subtle/70 p-3 text-xs text-fg-muted">
+          <div className="flex items-start gap-2 rounded-[10px] border border-border bg-surface-subtle/70 p-3 text-xs text-fg-muted">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <p className="leading-relaxed">
               Gerencie e edite compras parceladas em{' '}
@@ -134,9 +135,10 @@ export function CardBillDetailDialog({
               .
             </p>
           </div>
+          </div>
         </div>
 
-        <div className="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-surface px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] md:px-6 md:pb-4">
+        <div className="shrink-0 touch-none select-none flex items-center justify-end gap-2 border-t border-border bg-surface px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] md:px-6 md:pb-4">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Fechar
           </Button>

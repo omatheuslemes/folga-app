@@ -385,15 +385,15 @@ export function QuickAddSheet({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby="quick-add-description"
-        className="flex max-h-[92dvh] flex-col overflow-hidden p-0 pt-3 pb-0 md:max-w-lg md:p-0 md:pb-0"
+        className="flex max-h-[90dvh] flex-col overflow-hidden overflow-x-hidden overscroll-none p-0 pt-3 pb-0 md:max-w-lg md:p-0 md:pb-0"
       >
         <form
           onSubmit={(e) => void handleSubmit(e)}
           noValidate
-          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
         >
           {/* Cabeçalho fixo */}
-          <div className="shrink-0 px-5 pb-3 md:px-6 md:pt-5">
+          <div className="shrink-0 touch-none select-none px-5 pb-3 md:px-6 md:pt-5">
             <DialogHeader className="mb-3 pr-9">
               <DialogTitle>Novo lançamento</DialogTitle>
               <DialogDescription id="quick-add-description" className="text-xs">
@@ -438,10 +438,10 @@ export function QuickAddSheet({
           </div>
 
           {/* Corpo rolável */}
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4 md:px-6">
-            <div className="flex flex-col gap-4">
+          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y folga-sheet-scroll px-5 pb-4 md:px-6">
+            <div className="flex min-w-0 max-w-full flex-col gap-4">
               {/* Campo de valor em destaque */}
-              <div className="rounded-2xl border border-border bg-bg px-4 py-3">
+              <div className="min-w-0 max-w-full rounded-2xl border border-border bg-bg px-4 py-3">
                 <label
                   htmlFor="quick-add-amount"
                   className="text-[11px] font-medium text-fg-muted"
@@ -452,8 +452,8 @@ export function QuickAddSheet({
                       ? 'Valor total'
                       : 'Valor'}
                 </label>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <span className="font-money text-lg font-medium text-fg-muted">R$</span>
+                <div className="mt-1 flex min-w-0 items-baseline gap-2">
+                  <span className="font-money shrink-0 text-lg font-medium text-fg-muted">R$</span>
                   <input
                     ref={amountInputRef}
                     id="quick-add-amount"
@@ -466,7 +466,7 @@ export function QuickAddSheet({
                       setAmountText(e.target.value);
                       if (formError) setFormError(null);
                     }}
-                    className="font-money w-full bg-transparent text-3xl font-semibold tracking-tight text-fg placeholder:text-fg-muted/45 focus:outline-none"
+                    className="font-money min-w-0 w-full bg-transparent text-3xl font-semibold tracking-tight text-fg placeholder:text-fg-muted/45 focus:outline-none"
                   />
                 </div>
                 {amountText.trim().length > 0 ? (
@@ -678,7 +678,7 @@ export function QuickAddSheet({
                           inputMode="numeric"
                           value={installmentsInput}
                           onChange={(e) => setInstallmentsInput(e.target.value)}
-                          className="font-money h-8 w-16 rounded-[8px] border border-border bg-bg px-2 text-center text-xs font-semibold text-fg focus:border-brand focus:outline-none"
+                          className="font-money h-9 w-16 min-w-0 rounded-[8px] border border-border bg-bg px-2 text-center text-base font-semibold text-fg focus:border-brand focus:outline-none md:text-xs"
                         />
                       </div>
                     </div>
@@ -932,7 +932,7 @@ export function QuickAddSheet({
                     placeholder="Detalhes opcionais..."
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    className="w-full resize-none rounded-[10px] border border-border bg-bg px-3 py-2 text-sm text-fg placeholder:text-fg-muted/70 focus:border-brand focus:outline-none"
+                    className="w-full min-w-0 max-w-full resize-none rounded-[10px] border border-border bg-bg px-3 py-2 text-base text-fg placeholder:text-fg-muted/70 focus:border-brand focus:outline-none md:text-sm"
                   />
                 </div>
               ) : (
@@ -957,7 +957,7 @@ export function QuickAddSheet({
           </div>
 
           {/* Rodapé fixo */}
-          <div className="shrink-0 border-t border-border bg-surface px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] md:px-6 md:pb-4">
+          <div className="shrink-0 touch-none select-none border-t border-border bg-surface px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] md:px-6 md:pb-4">
             <Button
               type="submit"
               variant="lime"

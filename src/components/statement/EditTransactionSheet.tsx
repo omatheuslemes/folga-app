@@ -246,14 +246,14 @@ function EditTransactionForm({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby="edit-tx-description"
-        className="flex max-h-[92dvh] flex-col overflow-hidden p-0 pt-3 pb-0 md:max-w-lg md:p-0 md:pb-0"
+        className="flex max-h-[90dvh] flex-col overflow-hidden overflow-x-hidden overscroll-none p-0 pt-3 pb-0 md:max-w-lg md:p-0 md:pb-0"
       >
         <form
           onSubmit={(e) => void handleSave(e)}
           noValidate
-          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
         >
-          <div className="shrink-0 px-5 pb-3 md:px-6 md:pt-5">
+          <div className="shrink-0 touch-none select-none px-5 pb-3 md:px-6 md:pt-5">
             <DialogHeader className="mb-1 pr-9">
               <DialogTitle>
                 Editar {transaction.kind === 'income' ? 'entrada' : 'saída'}
@@ -264,8 +264,8 @@ function EditTransactionForm({
             </DialogHeader>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4 md:px-6">
-            <div className="flex flex-col gap-4">
+          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y folga-sheet-scroll px-5 pb-4 md:px-6">
+            <div className="flex min-w-0 max-w-full flex-col gap-4">
               {isRecurring ? (
                 <div className="flex flex-col gap-2 rounded-2xl border border-border bg-surface-subtle/60 p-3">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
@@ -321,7 +321,7 @@ function EditTransactionForm({
                 }}
               />
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid min-w-0 max-w-full grid-cols-1 gap-3 sm:grid-cols-2">
                 <Input
                   label="Valor (R$)"
                   inputMode="decimal"
@@ -343,7 +343,7 @@ function EditTransactionForm({
               </div>
 
               {/* Competência */}
-              <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border bg-bg px-3 py-2">
+              <div className="flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-bg px-3 py-2">
                 <div>
                   <p className="text-xs font-medium text-fg">Mês de competência</p>
                   <p className="text-[11px] text-fg-muted">
@@ -473,7 +473,7 @@ function EditTransactionForm({
                   placeholder="Detalhes opcionais..."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full resize-none rounded-[10px] border border-border bg-bg px-3 py-2 text-sm text-fg placeholder:text-fg-muted/70 focus:border-brand focus:outline-none"
+                  className="w-full min-w-0 max-w-full resize-none rounded-[10px] border border-border bg-bg px-3 py-2 text-base text-fg placeholder:text-fg-muted/70 focus:border-brand focus:outline-none md:text-sm"
                 />
               </div>
 
@@ -537,7 +537,7 @@ function EditTransactionForm({
             </div>
           </div>
 
-          <div className="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-surface px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] md:px-6 md:pb-4">
+          <div className="shrink-0 touch-none select-none flex items-center justify-end gap-2 border-t border-border bg-surface px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] md:px-6 md:pb-4">
             <Button
               variant="secondary"
               disabled={isBusy}
