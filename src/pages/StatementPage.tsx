@@ -10,6 +10,7 @@ import {
   ListOrdered,
   Plus,
   RefreshCw,
+  Trash2,
   TrendingDown,
   Wallet,
   X,
@@ -17,12 +18,14 @@ import {
 import { useQuickAdd } from '@/components/layout/AppShell';
 import { CardBillDetailDialog } from '@/components/statement/CardBillDetailDialog';
 import { EditTransactionSheet } from '@/components/statement/EditTransactionSheet';
+import { SwipeableRow } from '@/components/statement/SwipeableRow';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent } from '@/components/ui/Card';
 import { useToast } from '@/components/ui/Toast';
 import {
   useCashBalance,
+  useDeleteTransaction,
   useMonthStatement,
   useToggleCardBillPaid,
   useToggleLoanInstallment,
@@ -115,13 +118,16 @@ export function StatementPage() {
 
   const [editingTx, setEditingTx] = useState<StatementTransaction | null>(null);
   const [selectedBillCardId, setSelectedBillCardId] = useState<string | null>(null);
+  const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
 
   const statementQuery = useMonthStatement(monthKey);
   const balanceQuery = useCashBalance();
   const toggleTxPaid = useToggleTransactionPaid();
+  const deleteTransaction = useDeleteTransaction();
   const toggleBillPaid = useToggleCardBillPaid();
   const toggleLoanInst = useToggleLoanInstallment();
 
+  const today = todayISODate();
   const isCurrentMonth = monthKey === thisMonth;
 
   const transactions = statementQuery.data?.transactions ?? [];
@@ -286,6 +292,24 @@ export function StatementPage() {
     } catch (err) {
       showToast({
         title: 'Erro ao atualizar status',
+        description: err instanceof Error ? err.message : 'Tente novamente.',
+        variant: 'error',
+      });
+    }
+  };
+
+  const handleDeleteTx = async (tx: StatementTransaction) => {
+    try {
+      await deleteTransaction.mutateAsync(tx.id);
+      setOpenSwipeId((current) => (current === tx.id ? null : current));
+      showToast({
+        title: 'Lançamento excluído',
+        description: tx.title,
+        variant: 'info',
+      });
+    } catch (err) {
+      showToast({
+        title: 'Erro ao excluir lançamento',
         description: err instanceof Error ? err.message : 'Tente novamente.',
         variant: 'error',
       });
@@ -648,6 +672,7 @@ export function StatementPage() {
                 : installment.amount_cents;
               const counter = `${String(installment.installment_number).padStart(2, '0')}/${String(installment.total_installments).padStart(2, '0')}`;
               const dueDate = dateFromMonthAndDay(installment.due_month, installment.due_day);
+              const isOverdue = !isPaid && dueDate < today;
               const Icon = installment.category ? getCategoryIcon(installment.category.icon) : Landmark;
 
               return (
@@ -700,7 +725,11 @@ export function StatementPage() {
                             <Badge variant="neutral" className="font-money">
                               Financ. {counter}
                             </Badge>
-                            {!isPaid ? <Badge variant="warning">Pendente</Badge> : null}
+                            {!isPaid ? (
+                              <Badge variant={isOverdue ? 'danger' : 'warning'}>
+                                {isOverdue ? 'Atrasada' : 'Pendente'}
+                              </Badge>
+                            ) : null}
                           </div>
                           <p className="font-money mt-0.5 text-xs text-fg-muted">
                             {isPaid && installment.paid_on
@@ -761,79 +790,117 @@ export function StatementPage() {
             const { tx } = entry;
             const isPaid = tx.status === 'paid';
             const isIncome = tx.kind === 'income';
+            const isStandalone = tx.recurring_rule_id === null;
+            const isOverdue = !isPaid && tx.occurred_on < today;
             const Icon = getCategoryIcon(tx.category?.icon);
+
+            const rowCard = (
+              <div className="group flex items-center gap-1.5 rounded-2xl border border-border bg-surface px-2 py-2 transition hover:border-fg-muted/30 sm:px-3 sm:py-2.5">
+                <button
+                  type="button"
+                  aria-label={
+                    isPaid
+                      ? `Reabrir ${tx.title} como pendente`
+                      : isIncome
+                        ? `Marcar ${tx.title} como recebida`
+                        : `Marcar ${tx.title} como paga`
+                  }
+                  aria-pressed={isPaid}
+                  disabled={toggleTxPaid.isPending}
+                  onClick={() => void handleToggleTx(tx)}
+                  className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[12px] transition focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50"
+                >
+                  <span
+                    className={cn(
+                      'inline-flex h-6 w-6 items-center justify-center rounded-full border-2 transition',
+                      isPaid
+                        ? 'border-positive bg-positive text-white'
+                        : 'border-fg-muted/45 bg-transparent hover:border-positive',
+                    )}
+                  >
+                    {isPaid ? <Check className="h-3.5 w-3.5 stroke-[3]" /> : null}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setEditingTx(tx)}
+                  className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 py-1 pr-2 text-left focus-visible:outline-2 focus-visible:outline-brand"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-surface-subtle text-fg-muted"
+                      style={tx.category?.color ? { color: tx.category.color } : undefined}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="truncate text-sm font-medium text-fg">{tx.title}</p>
+                        {!isStandalone ? <Badge variant="neutral">Fixa</Badge> : null}
+                        {!isStandalone && tx.is_override ? (
+                          <Badge variant="neutral">Ajustada</Badge>
+                        ) : null}
+                        {!isPaid ? (
+                          <Badge variant={isOverdue ? 'danger' : 'warning'}>
+                            {isOverdue ? 'Atrasada' : 'Pendente'}
+                          </Badge>
+                        ) : null}
+                      </div>
+                      <p className="font-money mt-0.5 text-xs text-fg-muted">
+                        {formatShortDate(tx.occurred_on)}
+                        {tx.category?.name ? ` · ${tx.category.name}` : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span
+                    className={cn(
+                      'font-money shrink-0 text-sm font-semibold sm:text-base',
+                      isIncome ? 'text-positive' : 'text-danger',
+                    )}
+                  >
+                    {formatBRL(isIncome ? tx.amount_cents : -tx.amount_cents, {
+                      showSign: isIncome,
+                    })}
+                  </span>
+                </button>
+
+                {isStandalone ? (
+                  <button
+                    type="button"
+                    aria-label={`Excluir ${tx.title}`}
+                    onClick={() => setOpenSwipeId(tx.id)}
+                    className="hidden h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-fg-muted opacity-0 transition hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand group-hover:opacity-100 md:inline-flex"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                ) : null}
+              </div>
+            );
 
             return (
               <li key={entry.id}>
-                <div className="flex items-center gap-1.5 rounded-2xl border border-border bg-surface px-2 py-2 transition hover:border-fg-muted/30 sm:px-3 sm:py-2.5">
-                  <button
-                    type="button"
-                    aria-label={
-                      isPaid
-                        ? `Reabrir ${tx.title} como pendente`
-                        : isIncome
-                          ? `Marcar ${tx.title} como recebida`
-                          : `Marcar ${tx.title} como paga`
+                {isStandalone ? (
+                  <SwipeableRow
+                    isOpen={openSwipeId === tx.id}
+                    onOpenChange={(open) => {
+                      setOpenSwipeId((current) => {
+                        if (open) return tx.id;
+                        return current === tx.id ? null : current;
+                      });
+                    }}
+                    onDelete={() => handleDeleteTx(tx)}
+                    isDeleting={
+                      deleteTransaction.isPending && deleteTransaction.variables === tx.id
                     }
-                    aria-pressed={isPaid}
-                    disabled={toggleTxPaid.isPending}
-                    onClick={() => void handleToggleTx(tx)}
-                    className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[12px] transition focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50"
+                    itemLabel={tx.title}
                   >
-                    <span
-                      className={cn(
-                        'inline-flex h-6 w-6 items-center justify-center rounded-full border-2 transition',
-                        isPaid
-                          ? 'border-positive bg-positive text-white'
-                          : 'border-fg-muted/45 bg-transparent hover:border-positive',
-                      )}
-                    >
-                      {isPaid ? <Check className="h-3.5 w-3.5 stroke-[3]" /> : null}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setEditingTx(tx)}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 py-1 pr-2 text-left focus-visible:outline-2 focus-visible:outline-brand"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-surface-subtle text-fg-muted"
-                        style={tx.category?.color ? { color: tx.category.color } : undefined}
-                      >
-                        <Icon className="h-4 w-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="truncate text-sm font-medium text-fg">{tx.title}</p>
-                          {tx.recurring_rule_id !== null ? (
-                            <Badge variant="neutral">Fixa</Badge>
-                          ) : null}
-                          {tx.recurring_rule_id !== null && tx.is_override ? (
-                            <Badge variant="neutral">Ajustada</Badge>
-                          ) : null}
-                          {!isPaid ? <Badge variant="warning">Pendente</Badge> : null}
-                        </div>
-                        <p className="font-money mt-0.5 text-xs text-fg-muted">
-                          {formatShortDate(tx.occurred_on)}
-                          {tx.category?.name ? ` · ${tx.category.name}` : ''}
-                        </p>
-                      </div>
-                    </div>
-
-                    <span
-                      className={cn(
-                        'font-money shrink-0 text-sm font-semibold sm:text-base',
-                        isIncome ? 'text-positive' : 'text-danger',
-                      )}
-                    >
-                      {formatBRL(isIncome ? tx.amount_cents : -tx.amount_cents, {
-                        showSign: isIncome,
-                      })}
-                    </span>
-                  </button>
-                </div>
+                    {rowCard}
+                  </SwipeableRow>
+                ) : (
+                  rowCard
+                )}
               </li>
             );
           })}

@@ -32,7 +32,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         aria-describedby={error || hint ? messageId : undefined}
         className={cn(
           'h-10 w-full min-w-0 max-w-full rounded-[10px] border border-border bg-bg px-3 text-base text-fg placeholder:text-fg-muted/70 transition focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand/30 disabled:cursor-not-allowed disabled:opacity-60 md:text-sm',
-          isNativePicker ? 'appearance-none block' : undefined,
+          isNativePicker ? 'flex items-center py-0 leading-normal appearance-none' : undefined,
           error ? 'border-danger focus-visible:border-danger focus-visible:outline-danger/30' : undefined,
           className,
         )}
