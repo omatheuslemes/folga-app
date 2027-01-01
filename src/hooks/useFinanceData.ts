@@ -7,6 +7,11 @@ import {
 } from '@/lib/balances';
 import { currentMonthKey, monthKeyFromDate, todayISODate } from '@/lib/dates';
 import { summarizeLoan, type LoanSummary } from '@/lib/loans';
+import {
+  buildOverdueSummary,
+  type OverdueSummary,
+  type StatementCategoryRef,
+} from '@/lib/overdue';
 import { queryKeys } from '@/lib/query-keys';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/providers/AuthProvider';
@@ -710,13 +715,7 @@ export function useCardBillPaymentStatus(cardId: string | null, billingMonth: st
   });
 }
 
-export interface StatementCategoryRef {
-  id: string;
-  name: string;
-  kind: TableRow<'categories'>['kind'];
-  icon: string;
-  color: string;
-}
+export type { StatementCategoryRef };
 
 export interface StatementTransaction extends TableRow<'transactions'> {
   category: StatementCategoryRef | null;
@@ -990,6 +989,97 @@ export function useMonthStatement(monthKey: string) {
   });
 }
 
+/**
+ * Busca exclusivamente pendências reais existentes no banco em meses anteriores
+ * ao mês corrente, sem materializar contas fixas retroativamente.
+ */
+export function useOverdueItems() {
+  const { user } = useAuth();
+  const userId = user?.id;
+  const currentMonth = currentMonthKey();
+
+  return useQuery({
+    queryKey: queryKeys.overdue(userId ?? 'anon', currentMonth),
+    enabled: Boolean(supabase && userId),
+    queryFn: async (): Promise<OverdueSummary> => {
+      const { client, userId: uid } = getAuthenticatedClient(userId);
+
+      const [txRes, instRes, billPayRes, loanInstRes, cardsRes, loansRes, categoriesRes] =
+        await Promise.all([
+          client
+            .from('transactions')
+            .select('*')
+            .eq('user_id', uid)
+            .eq('status', 'pending')
+            .lt('competence_month', currentMonth),
+          client
+            .from('card_installments')
+            .select('card_id, billing_month, amount_cents, purchase_id')
+            .eq('user_id', uid)
+            .lt('billing_month', currentMonth),
+          client
+            .from('card_bill_payments')
+            .select('card_id, billing_month, status')
+            .eq('user_id', uid)
+            .eq('status', 'paid')
+            .lt('billing_month', currentMonth),
+          client
+            .from('loan_installments')
+            .select('id, loan_id, installment_number, due_month, amount_cents, status, origin')
+            .eq('user_id', uid)
+            .eq('origin', 'app')
+            .eq('status', 'pending')
+            .lt('due_month', currentMonth),
+          client
+            .from('cards')
+            .select('id, name, color')
+            .eq('user_id', uid),
+          client
+            .from('loans')
+            .select('id, name, category_id, total_installments, due_day, status')
+            .eq('user_id', uid),
+          client
+            .from('categories')
+            .select('id, name, kind, icon, color')
+            .eq('user_id', uid),
+        ]);
+
+      if (txRes.error) {
+        throw new Error(translateDbError(txRes.error));
+      }
+      if (instRes.error) {
+        throw new Error(translateDbError(instRes.error));
+      }
+      if (billPayRes.error) {
+        throw new Error(translateDbError(billPayRes.error));
+      }
+      if (loanInstRes.error) {
+        throw new Error(translateDbError(loanInstRes.error));
+      }
+      if (cardsRes.error) {
+        throw new Error(translateDbError(cardsRes.error));
+      }
+      if (loansRes.error) {
+        throw new Error(translateDbError(loansRes.error));
+      }
+      if (categoriesRes.error) {
+        throw new Error(translateDbError(categoriesRes.error));
+      }
+
+      return buildOverdueSummary({
+        transactions: txRes.data,
+        cardInstallments: instRes.data,
+        cardBillPayments: billPayRes.data,
+        cards: cardsRes.data,
+        loanInstallments: loanInstRes.data,
+        loans: loansRes.data,
+        categories: categoriesRes.data,
+        currentMonthKey: currentMonth,
+      });
+    },
+  });
+}
+
 export interface CreateTransactionInput {
   id: string;
   kind: TransactionKind;
@@ -1044,6 +1134,7 @@ export function useCreateTransaction() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
       ]);
     },
   });
@@ -1114,6 +1205,7 @@ export function useUpdateTransaction() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
       ]);
     },
   });
@@ -1154,6 +1246,7 @@ export function useToggleTransactionPaid() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
       ]);
     },
   });
@@ -1182,6 +1275,7 @@ export function useDeleteTransaction() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
       ]);
     },
   });
@@ -1235,6 +1329,7 @@ export function useCreateCardPurchase() {
         queryClient.invalidateQueries({ queryKey: queryKeys.cardMonthDetailsAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cardBillPaymentsAll(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
       ]);
     },
   });
@@ -1283,6 +1378,7 @@ export function useToggleCardBillPaid() {
         queryClient.invalidateQueries({ queryKey: queryKeys.cardMonthDetailsAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cardBillPaymentsAll(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
       ]);
     },
   });
@@ -1553,6 +1649,7 @@ export function useUpdateCardInstallmentAmount() {
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cardMonthDetailsAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cardBillPaymentsAll(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
       ]);
     },
   });
@@ -1583,6 +1680,7 @@ export function useDeleteCardPurchase() {
         queryClient.invalidateQueries({ queryKey: queryKeys.cardMonthDetailsAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cardBillPaymentsAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
       ]);
     },
   });
@@ -1762,6 +1860,7 @@ export function useCreateLoan() {
         queryClient.invalidateQueries({ queryKey: queryKeys.loansAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
       ]);
     },
   });
@@ -1803,6 +1902,7 @@ export function useToggleLoanInstallment() {
         queryClient.invalidateQueries({ queryKey: queryKeys.loansAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
       ]);
     },
   });
@@ -1856,6 +1956,7 @@ export function useApplyLoanAmortization() {
         queryClient.invalidateQueries({ queryKey: queryKeys.loansAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
       ]);
     },
   });
@@ -1888,6 +1989,7 @@ export function useArchiveLoan() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.loansAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
       ]);
     },
   });
@@ -1917,6 +2019,7 @@ export function useDeleteLoan() {
         queryClient.invalidateQueries({ queryKey: queryKeys.loansAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
       ]);
     },
   });
@@ -2093,6 +2196,7 @@ export function useUpdateRecurringRuleScope() {
         queryClient.invalidateQueries({ queryKey: queryKeys.recurringRules(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
       ]);
     },
   });
@@ -2129,6 +2233,7 @@ export function useStopRecurringRule() {
         queryClient.invalidateQueries({ queryKey: queryKeys.recurringRules(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
       ]);
     },
   });

@@ -253,10 +253,50 @@ describe('computeProjectedMonthMetrics', () => {
         expensePendingCents: 320000,
         monthNetExpectedCents: 180000,
       },
+      overdueExpenseCents: 45000,
     });
 
     expect(metrics.mode).toBe('month_result');
     expect(metrics.headlineLabel).toBe('Resultado previsto do mês');
     expect(metrics.headlineCents).toBe(180000);
+  });
+
+  it('desconta despesas em atraso de meses anteriores no Saldo previsto do mês atual', () => {
+    const metrics = computeProjectedMonthMetrics({
+      currentBalanceCents: 200000,
+      monthKey: '2027-01-01',
+      currentMonthKeyStr: '2027-01-01',
+      summary: {
+        incomePendingCents: 50000,
+        expensePendingCents: 80000,
+        monthNetExpectedCents: 100000,
+      },
+      overdueExpenseCents: 45000,
+      overdueIncomeCents: 10000,
+    });
+
+    // 200000 + (50000 + 10000) - (80000 + 45000) = 135000
+    expect(metrics.mode).toBe('current_balance_projection');
+    expect(metrics.headlineLabel).toBe('Saldo previsto');
+    expect(metrics.headlineCents).toBe(135000);
+    expect(metrics.helperText).toContain('meses anteriores');
+  });
+
+  it('desconta atraso de mês anterior mesmo quando o mês atual não tem pendências próprias', () => {
+    const metrics = computeProjectedMonthMetrics({
+      currentBalanceCents: 150000,
+      monthKey: '2027-01-01',
+      currentMonthKeyStr: '2027-01-01',
+      summary: {
+        incomePendingCents: 0,
+        expensePendingCents: 0,
+        monthNetExpectedCents: 0,
+      },
+      overdueExpenseCents: 60000,
+    });
+
+    expect(metrics.mode).toBe('current_balance_projection');
+    expect(metrics.headlineCents).toBe(90000);
+    expect(metrics.helperText).toContain('meses anteriores');
   });
 });

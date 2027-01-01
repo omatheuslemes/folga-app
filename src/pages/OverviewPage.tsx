@@ -17,6 +17,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useQuickAdd } from '@/components/layout/AppShell';
+import { OverdueSection } from '@/components/statement/OverdueSection';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -26,6 +27,7 @@ import {
   useCashBalance,
   useLoans,
   useMonthStatement,
+  useOverdueItems,
   useToggleCardBillPaid,
   useToggleLoanInstallment,
   useToggleTransactionPaid,
@@ -73,6 +75,7 @@ export function OverviewPage() {
   const statementQuery = useMonthStatement(monthKey);
   const balanceQuery = useCashBalance();
   const loansQuery = useLoans();
+  const overdueQuery = useOverdueItems();
 
   const toggleTxPaid = useToggleTransactionPaid();
   const toggleBillPaid = useToggleCardBillPaid();
@@ -110,6 +113,20 @@ export function OverviewPage() {
     flowTotalCents > 0 ? Math.round((totalIncomeCents / flowTotalCents) * 100) : 0;
   const expenseSharePercent = flowTotalCents > 0 ? 100 - incomeSharePercent : 0;
 
+  const overdue = useMemo(
+    () =>
+      overdueQuery.data ?? {
+        items: [],
+        count: 0,
+        overdueExpenseCents: 0,
+        overdueIncomeCents: 0,
+        netOverdueDeltaCents: 0,
+      },
+    [overdueQuery.data],
+  );
+
+  const hasOverdueInCurrentMonth = isCurrentMonth && overdue.count > 0;
+
   const projected = useMemo(
     () =>
       computeProjectedMonthMetrics({
@@ -117,14 +134,29 @@ export function OverviewPage() {
         monthKey,
         currentMonthKeyStr: thisMonth,
         summary,
+        overdueExpenseCents: isCurrentMonth ? overdue.overdueExpenseCents : 0,
+        overdueIncomeCents: isCurrentMonth ? overdue.overdueIncomeCents : 0,
       }),
-    [currentBalanceCents, monthKey, summary, thisMonth],
+    [
+      currentBalanceCents,
+      isCurrentMonth,
+      monthKey,
+      overdue.overdueExpenseCents,
+      overdue.overdueIncomeCents,
+      summary,
+      thisMonth,
+    ],
   );
 
   const saldoPrevistoCents = projected.headlineCents;
   const pendingDeltaCents = saldoPrevistoCents - currentBalanceCents;
+  const monthPendingDeltaCents =
+    summary.incomePendingCents - summary.expensePendingCents;
   const hasAnyPendingAmounts =
-    summary.incomePendingCents !== 0 || summary.expensePendingCents !== 0;
+    summary.incomePendingCents !== 0 ||
+    summary.expensePendingCents !== 0 ||
+    (isCurrentMonth &&
+      (overdue.overdueExpenseCents > 0 || overdue.overdueIncomeCents > 0));
 
   const allCardInstallments = useMemo(() => {
     if (!statement) return [];
@@ -301,6 +333,7 @@ export function OverviewPage() {
                 void statementQuery.refetch();
                 void balanceQuery.refetch();
                 void loansQuery.refetch();
+                void overdueQuery.refetch();
               }}
             >
               <RefreshCw className="h-3.5 w-3.5" />
@@ -341,7 +374,7 @@ export function OverviewPage() {
 
             <div className="border-t border-border px-4 py-2.5 sm:px-5">
               {isCurrentMonth ? (
-                saldoPrevistoCents === currentBalanceCents ? (
+                saldoPrevistoCents === currentBalanceCents && !hasOverdueInCurrentMonth ? (
                   <p className="flex items-center gap-1.5 text-xs font-medium text-positive">
                     <Check className="h-3.5 w-3.5 shrink-0" />
                     <span className="truncate">
@@ -363,15 +396,40 @@ export function OverviewPage() {
                         {formatBRL(saldoPrevistoCents)}
                       </strong>
                     </span>
-                    <span
-                      className={cn(
-                        'font-money text-xs font-medium',
-                        pendingDeltaCents < 0 ? 'text-warning' : 'text-positive',
-                      )}
-                    >
-                      {pendingDeltaCents < 0 ? '− ' : '+ '}
-                      {formatBRL(Math.abs(pendingDeltaCents))} pendentes
-                    </span>
+                    {hasOverdueInCurrentMonth ? (
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                        {overdue.overdueExpenseCents > 0 ? (
+                          <span className="font-money text-xs font-medium text-danger">
+                            {formatBRL(overdue.overdueExpenseCents)} em atraso
+                          </span>
+                        ) : overdue.overdueIncomeCents > 0 ? (
+                          <span className="font-money text-xs font-medium text-positive">
+                            +{formatBRL(overdue.overdueIncomeCents)} em atraso
+                          </span>
+                        ) : null}
+                        {monthPendingDeltaCents !== 0 ? (
+                          <span
+                            className={cn(
+                              'font-money text-xs font-medium',
+                              monthPendingDeltaCents < 0 ? 'text-warning' : 'text-positive',
+                            )}
+                          >
+                            {monthPendingDeltaCents < 0 ? '− ' : '+ '}
+                            {formatBRL(Math.abs(monthPendingDeltaCents))} no mês
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <span
+                        className={cn(
+                          'font-money text-xs font-medium',
+                          pendingDeltaCents < 0 ? 'text-warning' : 'text-positive',
+                        )}
+                      >
+                        {pendingDeltaCents < 0 ? '− ' : '+ '}
+                        {formatBRL(Math.abs(pendingDeltaCents))} pendentes
+                      </span>
+                    )}
                   </div>
                 )
               ) : (
@@ -443,6 +501,15 @@ export function OverviewPage() {
               </div>
             </CardContent>
           </Card>
+
+          {/* 3. Em atraso (meses anteriores) — somente no mês atual quando houver pendências */}
+          {hasOverdueInCurrentMonth ? (
+            <OverdueSection
+              summary={overdue}
+              initialLimit={4}
+              className="lg:col-span-12"
+            />
+          ) : null}
 
           {/* 4. Próximas contas pendentes */}
           <Card className="flex flex-col lg:col-span-7">

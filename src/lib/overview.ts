@@ -391,6 +391,8 @@ export interface ComputeProjectedMonthMetricsInput {
     MonthSummaryResult,
     'incomePendingCents' | 'expensePendingCents' | 'monthNetExpectedCents'
   >;
+  overdueExpenseCents?: number;
+  overdueIncomeCents?: number;
 }
 
 export interface ProjectedMonthMetrics {
@@ -402,21 +404,28 @@ export interface ProjectedMonthMetrics {
 
 /**
  * Calcula a manchete de projeção financeira de forma honesta:
- * - No mês atual: projeta o saldo atual somando/descontando pendências do mês.
+ * - No mês atual: projeta o saldo atual somando/descontando pendências do mês
+ *   e eventuais pendências em atraso de meses anteriores.
  * - Em outros meses: exibe apenas o resultado líquido previsto daquele mês.
  */
 export function computeProjectedMonthMetrics(
   input: ComputeProjectedMonthMetricsInput,
 ): ProjectedMonthMetrics {
   if (input.monthKey === input.currentMonthKeyStr) {
+    const overdueExpenseCents = Math.trunc(input.overdueExpenseCents ?? 0);
+    const overdueIncomeCents = Math.trunc(input.overdueIncomeCents ?? 0);
+    const hasOverdue = overdueExpenseCents > 0 || overdueIncomeCents > 0;
+
     return {
       mode: 'current_balance_projection',
       headlineLabel: 'Saldo previsto',
       headlineCents:
         Math.trunc(input.currentBalanceCents) +
-        Math.trunc(input.summary.incomePendingCents) -
-        Math.trunc(input.summary.expensePendingCents),
-      helperText: 'Saldo atual descontando pendências deste mês',
+        (Math.trunc(input.summary.incomePendingCents) + overdueIncomeCents) -
+        (Math.trunc(input.summary.expensePendingCents) + overdueExpenseCents),
+      helperText: hasOverdue
+        ? 'Saldo atual descontando pendências deste mês e de meses anteriores'
+        : 'Saldo atual descontando pendências deste mês',
     };
   }
 

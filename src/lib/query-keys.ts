@@ -21,4 +21,7 @@ export const queryKeys = {
   loansAll: (userId: string) => ['loans', userId] as const,
   loans: (userId: string, includeArchived: boolean) =>
     ['loans', userId, includeArchived ? 'all' : 'active'] as const,
+  overdueAll: (userId: string) => ['overdue', userId] as const,
+  overdue: (userId: string, currentMonth: string) =>
+    ['overdue', userId, currentMonth] as const,
 };

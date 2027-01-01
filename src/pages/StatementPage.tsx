@@ -18,6 +18,7 @@ import {
 import { useQuickAdd } from '@/components/layout/AppShell';
 import { CardBillDetailDialog } from '@/components/statement/CardBillDetailDialog';
 import { EditTransactionSheet } from '@/components/statement/EditTransactionSheet';
+import { OverdueSection } from '@/components/statement/OverdueSection';
 import { SwipeableRow } from '@/components/statement/SwipeableRow';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -27,6 +28,7 @@ import {
   useCashBalance,
   useDeleteTransaction,
   useMonthStatement,
+  useOverdueItems,
   useToggleCardBillPaid,
   useToggleLoanInstallment,
   useToggleTransactionPaid,
@@ -122,6 +124,7 @@ export function StatementPage() {
 
   const statementQuery = useMonthStatement(monthKey);
   const balanceQuery = useCashBalance();
+  const overdueQuery = useOverdueItems();
   const toggleTxPaid = useToggleTransactionPaid();
   const deleteTransaction = useDeleteTransaction();
   const toggleBillPaid = useToggleCardBillPaid();
@@ -129,6 +132,14 @@ export function StatementPage() {
 
   const today = todayISODate();
   const isCurrentMonth = monthKey === thisMonth;
+  const overdue = overdueQuery.data ?? {
+    items: [],
+    count: 0,
+    overdueExpenseCents: 0,
+    overdueIncomeCents: 0,
+    netOverdueDeltaCents: 0,
+  };
+  const showOverdueSection = isCurrentMonth && overdue.count > 0;
 
   const transactions = statementQuery.data?.transactions ?? [];
   const cardBills = statementQuery.data?.cardBills ?? [];
@@ -533,6 +544,14 @@ export function StatementPage() {
         })}
       </div>
 
+      {/* Em atraso (meses anteriores) — separado da competência do mês */}
+      {showOverdueSection ? (
+        <OverdueSection
+          summary={overdue}
+          onEditTransaction={setEditingTx}
+        />
+      ) : null}
+
       {/* Lista do extrato */}
       {statementQuery.isLoading ? (
         <StatementSkeleton />
@@ -557,6 +576,7 @@ export function StatementPage() {
               onClick={() => {
                 void statementQuery.refetch();
                 void balanceQuery.refetch();
+                void overdueQuery.refetch();
               }}
             >
               <RefreshCw className="h-3.5 w-3.5" />
