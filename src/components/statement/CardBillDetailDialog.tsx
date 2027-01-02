@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/Dialog';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { useAnimatedDisclosureData } from '@/hooks/useAnimatedDisclosureData';
 import type { ConsolidatedCardBill } from '@/lib/balances';
 import type { StatementCardInstallment } from '@/hooks/useFinanceData';
 import { formatLongMonthLabel, formatShortDate } from '@/lib/dates';
@@ -29,16 +30,21 @@ export function CardBillDetailDialog({
   onTogglePaid,
   isToggling,
 }: CardBillDetailDialogProps) {
-  if (!bill) {
-    return null;
-  }
+  const { data: activeBill, isOpen } = useAnimatedDisclosureData(bill, open);
 
-  const isPaid = bill.status === 'paid';
-  const displayAmount = isPaid ? bill.paidAmountCents : bill.totalCents;
-  const monthLabel = bill.billingMonth ? formatLongMonthLabel(bill.billingMonth) : '';
+  const isPaid = activeBill?.status === 'paid';
+  const displayAmount = activeBill
+    ? isPaid
+      ? activeBill.paidAmountCents
+      : activeBill.totalCents
+    : 0;
+  const monthLabel = activeBill?.billingMonth
+    ? formatLongMonthLabel(activeBill.billingMonth)
+    : '';
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      {activeBill ? (
       <DialogContent
         aria-describedby="card-bill-detail-description"
         className="flex max-h-[90dvh] flex-col overflow-hidden overflow-x-hidden overscroll-none p-0 pt-3 pb-0 md:max-w-lg md:p-0 md:pb-0"
@@ -49,12 +55,12 @@ export function CardBillDetailDialog({
               <span
                 aria-hidden="true"
                 className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-white"
-                style={{ backgroundColor: bill.cardColor }}
+                style={{ backgroundColor: activeBill.cardColor }}
               >
                 <CreditCard className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <DialogTitle className="truncate">Fatura {bill.cardName}</DialogTitle>
+                <DialogTitle className="truncate">Fatura {activeBill.cardName}</DialogTitle>
                 <DialogDescription id="card-bill-detail-description" className="text-xs">
                   {monthLabel}
                 </DialogDescription>
@@ -73,9 +79,9 @@ export function CardBillDetailDialog({
               <p className="font-money mt-1 text-2xl font-semibold tracking-tight text-fg">
                 {formatBRL(displayAmount)}
               </p>
-              {isPaid && bill.paidOn ? (
+              {isPaid && activeBill.paidOn ? (
                 <p className="font-money mt-1 text-[11px] text-fg-muted">
-                  Pago em {formatShortDate(bill.paidOn)}
+                  Pago em {formatShortDate(activeBill.paidOn)}
                 </p>
               ) : null}
             </div>
@@ -88,18 +94,18 @@ export function CardBillDetailDialog({
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-xs font-semibold text-fg">Parcelas nesta fatura</h3>
               <span className="font-money text-[11px] text-fg-muted">
-                {bill.installments.length}{' '}
-                {bill.installments.length === 1 ? 'item' : 'itens'}
+                {activeBill.installments.length}{' '}
+                {activeBill.installments.length === 1 ? 'item' : 'itens'}
               </span>
             </div>
 
-            {bill.installments.length === 0 ? (
+            {activeBill.installments.length === 0 ? (
               <p className="rounded-[10px] border border-dashed border-border bg-surface-subtle/50 px-3 py-5 text-center text-xs text-fg-muted">
                 Nenhuma parcela listada neste mês.
               </p>
             ) : (
               <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface">
-                {bill.installments.map((inst) => (
+                {activeBill.installments.map((inst) => (
                   <li
                     key={inst.id}
                     className="flex items-center justify-between gap-3 px-3.5 py-2.5"
@@ -145,7 +151,7 @@ export function CardBillDetailDialog({
           <Button
             variant={isPaid ? 'secondary' : 'lime'}
             disabled={isToggling}
-            onClick={() => onTogglePaid(bill)}
+            onClick={() => onTogglePaid(activeBill)}
           >
             {isToggling ? (
               <>
@@ -158,6 +164,7 @@ export function CardBillDetailDialog({
           </Button>
         </div>
       </DialogContent>
+      ) : null}
     </Dialog>
   );
 }

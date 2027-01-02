@@ -4,7 +4,6 @@ export const queryKeys = {
   allCategories: (userId: string) => ['categories', userId, 'all-including-archived'] as const,
   categories: (userId: string, kind: 'expense' | 'income' | 'all') =>
     ['categories', userId, kind] as const,
-  recurringRules: (userId: string) => ['recurring-rules', userId] as const,
   cards: (userId: string) => ['cards', userId] as const,
   allCards: (userId: string) => ['cards', userId, 'all'] as const,
   cardFutureCount: (userId: string, cardId: string) =>

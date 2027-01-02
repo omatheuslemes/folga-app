@@ -1,5 +1,5 @@
 import { AlertTriangle, Loader2, Trash2 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -11,25 +11,51 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/Toast';
+import { useAnimatedDisclosureData } from '@/hooks/useAnimatedDisclosureData';
 import {
   useCategories,
   useDeleteCardPurchase,
   useToggleCardBillPaid,
   useUpdateCardInstallmentAmount,
   useUpdateCardPurchaseDetails,
-  type DetailedCardInstallment,
 } from '@/hooks/useFinanceData';
 import { cn } from '@/lib/cn';
 import { formatLongMonthLabel, formatShortDate } from '@/lib/dates';
 import { getCategoryIcon } from '@/lib/icons';
 import { formatBRL, formatCentsForInput, parseBRLToCents } from '@/lib/money';
-import type { TableRow } from '@/types/database';
+import type { CardBillStatus } from '@/types/database';
+
+export interface EditableCardInstallment {
+  id: string;
+  purchase_id: string;
+  card_id: string;
+  billing_month: string;
+  description: string;
+  category_id: string | null;
+  amount_cents: number;
+  installment_number: number;
+  installments_count: number;
+  purchased_on: string;
+  total_cents: number;
+  is_override: boolean;
+  card: { name: string } | null;
+}
+
+export interface EditableCardBillPayment {
+  status: CardBillStatus;
+  paid_amount_cents: number;
+}
 
 export interface EditCardPurchaseSheetProps {
-  installment: DetailedCardInstallment | null;
-  billPayment: TableRow<'card_bill_payments'> | null;
+  installment: EditableCardInstallment | null;
+  billPayment: EditableCardBillPayment | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+}
+
+interface EditCardPurchasePayload {
+  installment: EditableCardInstallment;
+  billPayment: EditableCardBillPayment | null;
 }
 
 export function EditCardPurchaseSheet({
@@ -38,6 +64,41 @@ export function EditCardPurchaseSheet({
   open,
   onOpenChange,
 }: EditCardPurchaseSheetProps) {
+  const payload: EditCardPurchasePayload | null = installment
+    ? { installment, billPayment }
+    : null;
+
+  const {
+    data: activePayload,
+    isOpen,
+    sessionKey,
+  } = useAnimatedDisclosureData(payload, open);
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      {activePayload ? (
+        <EditCardPurchaseForm
+          key={`${activePayload.installment.id}-${sessionKey}`}
+          installment={activePayload.installment}
+          billPayment={activePayload.billPayment}
+          onOpenChange={onOpenChange}
+        />
+      ) : null}
+    </Dialog>
+  );
+}
+
+interface EditCardPurchaseFormProps {
+  installment: EditableCardInstallment;
+  billPayment: EditableCardBillPayment | null;
+  onOpenChange: (open: boolean) => void;
+}
+
+function EditCardPurchaseForm({
+  installment,
+  billPayment,
+  onOpenChange,
+}: EditCardPurchaseFormProps) {
   const { showToast } = useToast();
   const { data: categories = [] } = useCategories('expense');
 
@@ -46,24 +107,13 @@ export function EditCardPurchaseSheet({
   const deletePurchase = useDeleteCardPurchase();
   const toggleBillPaid = useToggleCardBillPaid();
 
-  const [description, setDescription] = useState('');
-  const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [installmentAmountText, setInstallmentAmountText] = useState('');
+  const [description, setDescription] = useState(installment.description);
+  const [categoryId, setCategoryId] = useState<string | null>(installment.category_id);
+  const [installmentAmountText, setInstallmentAmountText] = useState(() =>
+    formatCentsForInput(installment.amount_cents),
+  );
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-
-  useEffect(() => {
-    if (!open || !installment) return;
-    setDescription(installment.description);
-    setCategoryId(installment.category_id);
-    setInstallmentAmountText(formatCentsForInput(installment.amount_cents));
-    setError(null);
-    setConfirmingDelete(false);
-  }, [installment, open]);
-
-  if (!installment) {
-    return null;
-  }
 
   const isBillPaid = billPayment?.status === 'paid';
   const counter = `${String(installment.installment_number).padStart(2, '0')}/${String(installment.installments_count).padStart(2, '0')}`;
@@ -156,8 +206,7 @@ export function EditCardPurchaseSheet({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
+    <DialogContent
         aria-describedby="edit-card-purchase-description"
         className="flex max-h-[90dvh] flex-col overflow-hidden overflow-x-hidden overscroll-none p-0 pt-3 pb-0 md:max-w-lg md:p-0 md:pb-0"
       >
@@ -363,6 +412,5 @@ export function EditCardPurchaseSheet({
           </div>
         </form>
       </DialogContent>
-    </Dialog>
   );
 }

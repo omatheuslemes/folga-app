@@ -1,10 +1,11 @@
 # Banco de Dados e RLS
 
-O schema do Folga fica em [`../supabase/`](../supabase/), distribuído em três scripts idempotentes para **PostgreSQL 15+ (Supabase)**:
+O schema do Folga fica em [`../supabase/`](../supabase/), distribuído em quatro scripts idempotentes para **PostgreSQL 15+ (Supabase)**:
 
-1. [`../supabase/001_initial_schema.sql`](../supabase/001_initial_schema.sql) — tabelas, índices, triggers, RLS, seed e RPCs iniciais.
+1. [`../supabase/001_initial_schema.sql`](../supabase/001_initial_schema.sql) — schema base histórico, índices, triggers, RLS, seed e RPCs iniciais.
 2. [`../supabase/002_loans_and_balance_rpcs.sql`](../supabase/002_loans_and_balance_rpcs.sql) — RPCs de saldo, financiamentos e edição de compra no cartão.
-3. [`../supabase/003_recurring_rpcs.sql`](../supabase/003_recurring_rpcs.sql) — RPCs de edição com escopo/split e encerramento de recorrências.
+3. [`../supabase/003_recurring_rpcs.sql`](../supabase/003_recurring_rpcs.sql) — script histórico de recorrências (mantido para rastreabilidade).
+4. [`../supabase/004_remove_recurring.sql`](../supabase/004_remove_recurring.sql) — remoção completa do módulo de recorrências, recriação limpa das policies RLS de `transactions` e conferência das 10 tabelas restantes.
 
 **Convenções globais:**
 - Valores monetários em **centavos inteiros (`bigint`)**.
@@ -20,18 +21,14 @@ erDiagram
     AUTH_USERS ||--o| USER_SETTINGS : "user_id"
     AUTH_USERS ||--o{ CATEGORIES : "possui"
     AUTH_USERS ||--o{ CARDS : "possui"
-    AUTH_USERS ||--o{ RECURRING_RULES : "possui"
     AUTH_USERS ||--o{ TRANSACTIONS : "possui"
     AUTH_USERS ||--o{ CARD_PURCHASES : "possui"
     AUTH_USERS ||--o{ LOANS : "possui"
 
-    CATEGORIES ||--o{ RECURRING_RULES : "classifica (SET NULL)"
     CATEGORIES ||--o{ TRANSACTIONS : "classifica (SET NULL)"
     CATEGORIES ||--o{ CARD_PURCHASES : "classifica (SET NULL)"
     CATEGORIES ||--o{ CARD_INSTALLMENTS : "classifica (SET NULL)"
     CATEGORIES ||--o{ LOANS : "classifica (SET NULL)"
-
-    RECURRING_RULES ||--o{ TRANSACTIONS : "materializa (SET NULL)"
 
     CARDS ||--o{ CARD_PURCHASES : "RESTRICT"
     CARDS ||--o{ CARD_INSTALLMENTS : "RESTRICT"
@@ -66,31 +63,17 @@ erDiagram
         int sort_order
         bool is_archived
     }
-    RECURRING_RULES {
-        uuid id PK
-        uuid user_id FK
-        text kind
-        text title
-        uuid category_id FK
-        bigint amount_cents
-        smallint due_day
-        date start_month
-        date end_month
-        bool is_active
-    }
     TRANSACTIONS {
         uuid id PK
         uuid user_id FK
         text kind
         text title
         uuid category_id FK
-        uuid recurring_rule_id FK
         bigint amount_cents
         date competence_month
         date occurred_on
         text status
         date paid_on
-        bool is_override
     }
     CARD_PURCHASES {
         uuid id PK
@@ -170,8 +153,7 @@ erDiagram
 | `user_settings` | `user_id` (PK), `opening_balance_cents` (`bigint`, padrão `0`), `balance_start_date`, `theme` (`light\|dark\|system`), `default_card_start_mode` (`current\|next`). |
 | `categories` | `name` (1–40 chars), `kind` (`expense\|income\|both`), `icon`, `color` (`^#[0-9A-Fa-f]{6}$`), `sort_order`, `is_archived`. Unique `(id, user_id)` e índice único `(user_id, lower(trim(name)), kind)`. |
 | `cards` | `name` (1–40 chars), `color` (hex), `sort_order`, `is_archived`. Unique `(id, user_id)` e índice único parcial `WHERE is_archived = false`. |
-| `recurring_rules` | `kind` (`expense\|income`), `title` (1–80 chars), `amount_cents > 0`, `due_day` (1–31, opcional), `start_month` / `end_month` (dia 01; `end_month >= start_month`), `is_active`, `notes` (≤300). Unique `(id, user_id)`. |
-| `transactions` | `kind`, `title`, `recurring_rule_id`, `amount_cents > 0`, `competence_month` (dia 01), `occurred_on`, `status` (`pending\|paid`), `paid_on` (obrigatório se `paid`, nulo se `pending`), `is_override`, `notes`. Índice único parcial `(recurring_rule_id, competence_month) WHERE recurring_rule_id IS NOT NULL`. |
+| `transactions` | `kind`, `title`, `amount_cents > 0`, `competence_month` (dia 01), `occurred_on`, `status` (`pending\|paid`), `paid_on` (obrigatório se `paid`, nulo se `pending`), `notes`. |
 | `card_purchases` | `card_id` (FK composta `RESTRICT`), `description` (1–80 chars), `input_mode` (`total\|installment`), `total_cents > 0`, `installments_count` (1–24), `start_month` (dia 01), `purchased_on`, `notes`. Unique `(id, user_id)`. |
 | `card_installments` | `purchase_id` (FK composta `CASCADE`), `card_id` (FK composta `RESTRICT`), `installment_number` (1–24 e `<= installments_count`), `billing_month` (dia 01), `amount_cents > 0`, `is_override`. Unique `(purchase_id, installment_number)`. |
 | `card_bill_payments` | `card_id` (FK composta `CASCADE`), `billing_month` (dia 01), `status` (`open\|paid`), `paid_amount_cents >= 0`, `paid_on` (coerente com `status`), `notes`. Unique `(card_id, billing_month)`. |
@@ -184,7 +166,7 @@ erDiagram
 ## Índices principais
 
 Além dos índices de unicidade acima, existem índices B-Tree voltados às consultas mensais e de saldo:
-- `idx_categories_user_sort`, `idx_cards_user_sort`, `idx_recurring_rules_user_active`
+- `idx_categories_user_sort`, `idx_cards_user_sort`
 - `idx_transactions_user_month`, `idx_transactions_user_category`, `idx_transactions_user_paid_on` (parcial `WHERE status = 'paid'`)
 - `idx_card_purchases_user_card`, `idx_card_installments_user_month`, `idx_card_installments_user_category`, `idx_card_bill_payments_user_month`
 - `idx_loans_user_status`, `idx_loan_installments_user_month`, `idx_loan_installments_loan_status`, `idx_loan_extra_payments_user_month`
@@ -193,7 +175,7 @@ Além dos índices de unicidade acima, existem índices B-Tree voltados às cons
 
 ## Triggers e seed automático
 
-1. **`set_updated_at()`**: anexado em `BEFORE UPDATE` nas 10 tabelas mutáveis (todas exceto `loan_extra_payments`).
+1. **`set_updated_at()`**: anexado em `BEFORE UPDATE` nas 9 tabelas mutáveis (todas exceto `loan_extra_payments`).
 2. **`on_auth_user_created`** (em `auth.users`) → **`handle_new_user()`** → **`seed_user_defaults(p_user_id)`**:
    - Funções `SECURITY DEFINER` com `SET search_path = ''` e `REVOKE ALL FROM PUBLIC, anon, authenticated`.
    - Cria o registro em `user_settings` (`ON CONFLICT DO NOTHING`).
@@ -206,11 +188,11 @@ Além dos índices de unicidade acima, existem índices B-Tree voltados às cons
 
 ## Row Level Security (RLS)
 
-O RLS está **habilitado nas 11 tabelas**, com quatro políticas por tabela (`*_select`, `*_insert`, `*_update`, `*_delete`) restritas à role `authenticated`:
+O RLS está **habilitado nas 10 tabelas**, com quatro políticas por tabela (`*_select`, `*_insert`, `*_update`, `*_delete`) restritas à role `authenticated`:
 
 - Expressão base: `(SELECT auth.uid()) = user_id` (uso de subquery para avaliação otimizada pelo planner).
-- Nas tabelas que aceitam `category_id` (`recurring_rules`, `transactions`, `card_purchases`, `card_installments`, `loans`), as políticas `INSERT` e `UPDATE` validam via `EXISTS` que a categoria pertence ao próprio `auth.uid()`.
-- Em `transactions`, também valida que `recurring_rule_id` (quando não nulo) pertence ao próprio usuário.
+- Nas tabelas que aceitam `category_id` (`transactions`, `card_purchases`, `card_installments`, `loans`), as políticas `INSERT` e `UPDATE` validam via `EXISTS` que a categoria pertence ao próprio `auth.uid()`.
+- Na migration `004_remove_recurring.sql`, `transactions_insert` e `transactions_update` são explicitamente recriadas sem a antiga referência à coluna removida de recorrência.
 
 ---
 
@@ -218,7 +200,7 @@ O RLS está **habilitado nas 11 tabelas**, com quatro políticas por tabela (`*_
 
 As políticas RLS controlam **quais linhas** o usuário vê, mas **não substituem** os privilégios SQL (`GRANT`) nas tabelas. Projetos Supabase com privilégios restritos no schema `public` retornam **`403 (Forbidden)`** se não houver `GRANT` explícito para `authenticated`.
 
-Execute este bloco complementar após os três scripts SQL iniciais:
+Execute este bloco complementar após os quatro scripts SQL (`001`–`004`):
 
 ```sql
 GRANT USAGE ON SCHEMA public TO authenticated;
@@ -227,7 +209,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public.user_settings,
   public.categories,
   public.cards,
-  public.recurring_rules,
   public.transactions,
   public.card_purchases,
   public.card_installments,
@@ -241,7 +222,6 @@ REVOKE ALL ON TABLE
   public.user_settings,
   public.categories,
   public.cards,
-  public.recurring_rules,
   public.transactions,
   public.card_purchases,
   public.card_installments,
@@ -254,7 +234,7 @@ FROM anon;
 NOTIFY pgrst, 'reload schema';
 ```
 
-Todas as 9 RPCs já definem `REVOKE ALL ON FUNCTION ... FROM PUBLIC, anon;` e `GRANT EXECUTE ON FUNCTION ... TO authenticated;` nos arquivos `001`–`003`.
+Todas as 6 RPCs ativas já definem `REVOKE ALL ON FUNCTION ... FROM PUBLIC, anon;` e `GRANT EXECUTE ON FUNCTION ... TO authenticated;` nos arquivos `001`–`002`.
 
 ---
 

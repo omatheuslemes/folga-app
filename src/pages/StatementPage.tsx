@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CreditCard,
@@ -10,11 +11,17 @@ import {
   ListOrdered,
   Plus,
   RefreshCw,
+  Tag,
   Trash2,
   TrendingDown,
   Wallet,
   X,
 } from 'lucide-react';
+import {
+  EditCardPurchaseSheet,
+  type EditableCardBillPayment,
+  type EditableCardInstallment,
+} from '@/components/cards/EditCardPurchaseSheet';
 import { useQuickAdd } from '@/components/layout/AppShell';
 import { CardBillDetailDialog } from '@/components/statement/CardBillDetailDialog';
 import { EditTransactionSheet } from '@/components/statement/EditTransactionSheet';
@@ -23,6 +30,13 @@ import { SwipeableRow } from '@/components/statement/SwipeableRow';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent } from '@/components/ui/Card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/Toast';
 import {
   useCashBalance,
@@ -53,10 +67,35 @@ import { formatBRL } from '@/lib/money';
 
 type StatementFilter = 'all' | 'income' | 'expense' | 'pending';
 
+type StatementCategoryFilter =
+  | { kind: 'category'; categoryId: string }
+  | { kind: 'uncategorized' };
+
+const MONTH_PARAM_REGEX = /^\d{4}-(0[1-9]|1[0-2])-01$/;
+const UNCATEGORIZED_PARAM = 'sem-categoria';
+
+function matchesCategoryFilter(
+  categoryId: string | null,
+  selected: StatementCategoryFilter,
+): boolean {
+  if (selected.kind === 'uncategorized') {
+    return categoryId === null;
+  }
+  return categoryId === selected.categoryId;
+}
+
 interface UnifiedBillEntry {
   kind: 'card-bill';
   id: string;
   sortDate: string;
+  bill: ConsolidatedCardBill<StatementCardInstallment>;
+}
+
+interface UnifiedCardInstallmentEntry {
+  kind: 'card-installment';
+  id: string;
+  sortDate: string;
+  installment: StatementCardInstallment;
   bill: ConsolidatedCardBill<StatementCardInstallment>;
 }
 
@@ -83,9 +122,26 @@ interface UnifiedLoanExtraEntry {
 
 type UnifiedEntry =
   | UnifiedBillEntry
+  | UnifiedCardInstallmentEntry
   | UnifiedTxEntry
   | UnifiedLoanEntry
   | UnifiedLoanExtraEntry;
+
+interface EditingCardState {
+  installment: EditableCardInstallment;
+  billPayment: EditableCardBillPayment | null;
+}
+
+interface CategoryFilterOption {
+  filter: StatementCategoryFilter;
+  key: string;
+  name: string;
+  color: string;
+  icon: string;
+  totalCents: number;
+  count: number;
+  isIncomeOnly: boolean;
+}
 
 function StatementSkeleton() {
   return (
@@ -112,15 +168,54 @@ function StatementSkeleton() {
 export function StatementPage() {
   const { openQuickAdd } = useQuickAdd();
   const { showToast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const thisMonth = useMemo(() => currentMonthKey(), []);
-  const [monthKey, setMonthKey] = useState<string>(thisMonth);
+  const mesParam = searchParams.get('mes');
+  const monthKey = mesParam && MONTH_PARAM_REGEX.test(mesParam) ? mesParam : thisMonth;
+
+  const categoriaParam = searchParams.get('categoria');
+  const selectedCategory = useMemo<StatementCategoryFilter | null>(() => {
+    if (!categoriaParam) return null;
+    if (categoriaParam === UNCATEGORIZED_PARAM) {
+      return { kind: 'uncategorized' };
+    }
+    return { kind: 'category', categoryId: categoriaParam };
+  }, [categoriaParam]);
+
   const [filter, setFilter] = useState<StatementFilter>('all');
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
 
   const [editingTx, setEditingTx] = useState<StatementTransaction | null>(null);
+  const [editingCard, setEditingCard] = useState<EditingCardState | null>(null);
   const [selectedBillCardId, setSelectedBillCardId] = useState<string | null>(null);
   const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
+
+  const updateMonthKey = (nextMonth: string) => {
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextMonth === thisMonth && !nextParams.has('categoria')) {
+      nextParams.delete('mes');
+    } else {
+      nextParams.set('mes', nextMonth);
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  const updateCategoryFilter = (nextCategory: StatementCategoryFilter | null) => {
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextCategory === null) {
+      nextParams.delete('categoria');
+      if (monthKey === thisMonth) {
+        nextParams.delete('mes');
+      }
+    } else if (nextCategory.kind === 'uncategorized') {
+      nextParams.set('categoria', UNCATEGORIZED_PARAM);
+    } else {
+      nextParams.set('categoria', nextCategory.categoryId);
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
 
   const statementQuery = useMonthStatement(monthKey);
   const balanceQuery = useCashBalance();
@@ -141,10 +236,26 @@ export function StatementPage() {
   };
   const showOverdueSection = isCurrentMonth && overdue.count > 0;
 
-  const transactions = statementQuery.data?.transactions ?? [];
-  const cardBills = statementQuery.data?.cardBills ?? [];
-  const loanInstallments = statementQuery.data?.loanInstallments ?? [];
-  const loanExtraPayments = statementQuery.data?.loanExtraPayments ?? [];
+  const transactions = useMemo(
+    () => statementQuery.data?.transactions ?? [],
+    [statementQuery.data?.transactions],
+  );
+  const cardBills = useMemo(
+    () => statementQuery.data?.cardBills ?? [],
+    [statementQuery.data?.cardBills],
+  );
+  const loanInstallments = useMemo(
+    () => statementQuery.data?.loanInstallments ?? [],
+    [statementQuery.data?.loanInstallments],
+  );
+  const loanExtraPayments = useMemo(
+    () => statementQuery.data?.loanExtraPayments ?? [],
+    [statementQuery.data?.loanExtraPayments],
+  );
+  const categories = useMemo(
+    () => statementQuery.data?.categories ?? [],
+    [statementQuery.data?.categories],
+  );
   const summary = statementQuery.data?.summary ?? {
     incomePaidCents: 0,
     incomePendingCents: 0,
@@ -161,20 +272,140 @@ export function StatementPage() {
     return cardBills.find((b) => b.cardId === selectedBillCardId) ?? null;
   }, [cardBills, selectedBillCardId]);
 
-  const allEntries = useMemo<UnifiedEntry[]>(() => {
-    const list: UnifiedEntry[] = [];
+  const categoryFilterOptions = useMemo<CategoryFilterOption[]>(() => {
+    const categoriesById = new Map(categories.map((c) => [c.id, c]));
+    const stats = new Map<
+      string,
+      { totalCents: number; count: number; hasExpense: boolean; hasIncome: boolean }
+    >();
+
+    const record = (catId: string | null, amountCents: number, isIncome: boolean) => {
+      const amount = Math.trunc(amountCents);
+      if (amount <= 0) return;
+      const key = catId && categoriesById.has(catId) ? catId : UNCATEGORIZED_PARAM;
+      const prev = stats.get(key) ?? {
+        totalCents: 0,
+        count: 0,
+        hasExpense: false,
+        hasIncome: false,
+      };
+      stats.set(key, {
+        totalCents: prev.totalCents + amount,
+        count: prev.count + 1,
+        hasExpense: prev.hasExpense || !isIncome,
+        hasIncome: prev.hasIncome || isIncome,
+      });
+    };
+
+    for (const tx of transactions) {
+      record(tx.category_id, tx.amount_cents, tx.kind === 'income');
+    }
 
     for (const bill of cardBills) {
-      const sortDate = bill.paidOn ?? bill.billingMonth;
+      for (const inst of bill.installments) {
+        record(inst.category_id, inst.amount_cents, false);
+      }
+    }
+
+    for (const inst of loanInstallments) {
+      const amount =
+        inst.status === 'paid' ? (inst.paid_amount_cents ?? inst.amount_cents) : inst.amount_cents;
+      record(inst.category_id, amount, false);
+    }
+
+    for (const extra of loanExtraPayments) {
+      record(extra.category_id, extra.amount_cents, false);
+    }
+
+    const list: CategoryFilterOption[] = [];
+    for (const [key, entry] of stats.entries()) {
+      if (key === UNCATEGORIZED_PARAM) {
+        continue;
+      }
+      const cat = categoriesById.get(key);
+      if (!cat) continue;
       list.push({
-        kind: 'card-bill',
-        id: `bill:${bill.cardId}:${bill.billingMonth}`,
-        sortDate,
-        bill,
+        filter: { kind: 'category', categoryId: cat.id },
+        key: cat.id,
+        name: cat.name,
+        color: cat.color,
+        icon: cat.icon,
+        totalCents: entry.totalCents,
+        count: entry.count,
+        isIncomeOnly: entry.hasIncome && !entry.hasExpense,
       });
     }
 
+    list.sort((a, b) => {
+      if (a.totalCents !== b.totalCents) {
+        return b.totalCents - a.totalCents;
+      }
+      return a.name.localeCompare(b.name, 'pt-BR');
+    });
+
+    const uncategorized = stats.get(UNCATEGORIZED_PARAM);
+    if (uncategorized || selectedCategory?.kind === 'uncategorized') {
+      list.push({
+        filter: { kind: 'uncategorized' },
+        key: UNCATEGORIZED_PARAM,
+        name: 'Sem categoria',
+        color: '#64748B',
+        icon: 'tag',
+        totalCents: uncategorized?.totalCents ?? 0,
+        count: uncategorized?.count ?? 0,
+        isIncomeOnly: Boolean(uncategorized && uncategorized.hasIncome && !uncategorized.hasExpense),
+      });
+    }
+
+    return list;
+  }, [cardBills, categories, loanExtraPayments, loanInstallments, selectedCategory, transactions]);
+
+  const selectedCategoryMeta = useMemo(() => {
+    if (!selectedCategory) return null;
+    if (selectedCategory.kind === 'uncategorized') {
+      return { name: 'Sem categoria', color: '#64748B', icon: 'tag' };
+    }
+    const found = categories.find((c) => c.id === selectedCategory.categoryId);
+    if (found) {
+      return { name: found.name, color: found.color, icon: found.icon };
+    }
+    return { name: 'Categoria', color: '#64748B', icon: 'tag' };
+  }, [categories, selectedCategory]);
+
+  const allEntries = useMemo<UnifiedEntry[]>(() => {
+    const list: UnifiedEntry[] = [];
+
+    if (selectedCategory === null) {
+      for (const bill of cardBills) {
+        const sortDate = bill.paidOn ?? bill.billingMonth;
+        list.push({
+          kind: 'card-bill',
+          id: `bill:${bill.cardId}:${bill.billingMonth}`,
+          sortDate,
+          bill,
+        });
+      }
+    } else {
+      for (const bill of cardBills) {
+        for (const inst of bill.installments) {
+          if (!matchesCategoryFilter(inst.category_id, selectedCategory)) {
+            continue;
+          }
+          list.push({
+            kind: 'card-installment',
+            id: `card-inst:${inst.id}`,
+            sortDate: inst.purchased_on ?? inst.billing_month,
+            installment: inst,
+            bill,
+          });
+        }
+      }
+    }
+
     for (const installment of loanInstallments) {
+      if (selectedCategory && !matchesCategoryFilter(installment.category_id, selectedCategory)) {
+        continue;
+      }
       const dueDate = dateFromMonthAndDay(installment.due_month, installment.due_day);
       list.push({
         kind: 'loan-installment',
@@ -185,6 +416,9 @@ export function StatementPage() {
     }
 
     for (const extra of loanExtraPayments) {
+      if (selectedCategory && !matchesCategoryFilter(extra.category_id, selectedCategory)) {
+        continue;
+      }
       list.push({
         kind: 'loan-extra-payment',
         id: `loan-extra:${extra.id}`,
@@ -194,6 +428,9 @@ export function StatementPage() {
     }
 
     for (const tx of transactions) {
+      if (selectedCategory && !matchesCategoryFilter(tx.category_id, selectedCategory)) {
+        continue;
+      }
       list.push({
         kind: 'transaction',
         id: `tx:${tx.id}`,
@@ -208,6 +445,7 @@ export function StatementPage() {
       }
       const rank: Readonly<Record<UnifiedEntry['kind'], number>> = {
         'card-bill': 0,
+        'card-installment': 0,
         'loan-installment': 1,
         'loan-extra-payment': 2,
         transaction: 3,
@@ -216,42 +454,39 @@ export function StatementPage() {
     });
 
     return list;
-  }, [cardBills, loanExtraPayments, loanInstallments, transactions]);
+  }, [cardBills, loanExtraPayments, loanInstallments, selectedCategory, transactions]);
 
   const filterCounts = useMemo(() => {
     let income = 0;
     let expense = 0;
     let pending = 0;
 
-    for (const tx of transactions) {
-      if (tx.kind === 'income') income += 1;
-      if (tx.kind === 'expense') expense += 1;
-      if (tx.status === 'pending') pending += 1;
+    for (const entry of allEntries) {
+      if (entry.kind === 'transaction') {
+        if (entry.tx.kind === 'income') income += 1;
+        if (entry.tx.kind === 'expense') expense += 1;
+        if (entry.tx.status === 'pending') pending += 1;
+      } else if (entry.kind === 'card-bill') {
+        expense += 1;
+        if (entry.bill.status === 'open') pending += 1;
+      } else if (entry.kind === 'card-installment') {
+        expense += 1;
+        if (entry.bill.status === 'open') pending += 1;
+      } else if (entry.kind === 'loan-installment') {
+        expense += 1;
+        if (entry.installment.status === 'pending') pending += 1;
+      } else {
+        expense += 1;
+      }
     }
-
-    for (const bill of cardBills) {
-      expense += 1;
-      if (bill.status === 'open') pending += 1;
-    }
-
-    for (const inst of loanInstallments) {
-      expense += 1;
-      if (inst.status === 'pending') pending += 1;
-    }
-
-    expense += loanExtraPayments.length;
 
     return {
-      all:
-        transactions.length +
-        cardBills.length +
-        loanInstallments.length +
-        loanExtraPayments.length,
+      all: allEntries.length,
       income,
       expense,
       pending,
     };
-  }, [cardBills, loanExtraPayments, loanInstallments, transactions]);
+  }, [allEntries]);
 
   const filteredEntries = useMemo(() => {
     if (filter === 'all') return allEntries;
@@ -264,6 +499,7 @@ export function StatementPage() {
       return allEntries.filter(
         (entry) =>
           entry.kind === 'card-bill' ||
+          entry.kind === 'card-installment' ||
           entry.kind === 'loan-installment' ||
           entry.kind === 'loan-extra-payment' ||
           (entry.kind === 'transaction' && entry.tx.kind === 'expense'),
@@ -271,11 +507,49 @@ export function StatementPage() {
     }
     return allEntries.filter((entry) => {
       if (entry.kind === 'card-bill') return entry.bill.status === 'open';
+      if (entry.kind === 'card-installment') return entry.bill.status === 'open';
       if (entry.kind === 'loan-installment') return entry.installment.status === 'pending';
       if (entry.kind === 'loan-extra-payment') return false;
       return entry.tx.status === 'pending';
     });
   }, [allEntries, filter]);
+
+  const categorySubtotal = useMemo(() => {
+    let incomeCents = 0;
+    let expenseCents = 0;
+    for (const entry of filteredEntries) {
+      if (entry.kind === 'transaction') {
+        if (entry.tx.kind === 'income') {
+          incomeCents += Math.trunc(entry.tx.amount_cents);
+        } else {
+          expenseCents += Math.trunc(entry.tx.amount_cents);
+        }
+      } else if (entry.kind === 'card-installment') {
+        expenseCents += Math.trunc(entry.installment.amount_cents);
+      } else if (entry.kind === 'loan-installment') {
+        const amount =
+          entry.installment.status === 'paid'
+            ? (entry.installment.paid_amount_cents ?? entry.installment.amount_cents)
+            : entry.installment.amount_cents;
+        expenseCents += Math.trunc(amount);
+      } else if (entry.kind === 'loan-extra-payment') {
+        expenseCents += Math.trunc(entry.extra.amount_cents);
+      }
+    }
+
+    if (incomeCents > 0 && expenseCents === 0) {
+      return { amountCents: incomeCents, showSign: true, tone: 'positive' as const };
+    }
+    if (incomeCents > 0 && expenseCents > 0) {
+      const net = incomeCents - expenseCents;
+      return {
+        amountCents: net,
+        showSign: true,
+        tone: net >= 0 ? ('positive' as const) : ('danger' as const),
+      };
+    }
+    return { amountCents: expenseCents, showSign: false, tone: 'fg' as const };
+  }, [filteredEntries]);
 
   const showOpeningBalanceBanner =
     !bannerDismissed &&
@@ -398,7 +672,7 @@ export function StatementPage() {
 
         <div className="flex items-center gap-2">
           {!isCurrentMonth ? (
-            <Button variant="ghost" size="sm" onClick={() => setMonthKey(thisMonth)}>
+            <Button variant="ghost" size="sm" onClick={() => updateMonthKey(thisMonth)}>
               Hoje
             </Button>
           ) : null}
@@ -412,7 +686,7 @@ export function StatementPage() {
               size="icon"
               className="h-8 w-8 rounded-[8px]"
               aria-label="Mês anterior"
-              onClick={() => setMonthKey((current) => shiftMonth(current, -1))}
+              onClick={() => updateMonthKey(shiftMonth(monthKey, -1))}
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
@@ -424,7 +698,7 @@ export function StatementPage() {
               size="icon"
               className="h-8 w-8 rounded-[8px]"
               aria-label="Próximo mês"
-              onClick={() => setMonthKey((current) => shiftMonth(current, 1))}
+              onClick={() => updateMonthKey(shiftMonth(monthKey, 1))}
             >
               <ChevronRight className="h-4 w-4" />
             </Button>
@@ -448,7 +722,7 @@ export function StatementPage() {
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <Link
-              to="/fixas?tab=preferencias"
+              to="/ajustes?tab=preferencias"
               className="inline-flex h-8 items-center rounded-[10px] bg-lime px-3 text-xs font-semibold text-lime-fg transition hover:brightness-95"
             >
               Configurar
@@ -513,36 +787,116 @@ export function StatementPage() {
         </Card>
       </section>
 
-      {/* Filtros rápidos com contadores */}
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar extrato">
-        {filters.map((item) => {
-          const active = filter === item.value;
-          return (
-            <button
-              key={item.value}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setFilter(item.value)}
-              className={cn(
-                'inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-brand',
-                active
-                  ? 'border-transparent bg-brand text-brand-fg'
-                  : 'border-border bg-surface text-fg-muted hover:text-fg',
-              )}
-            >
-              <span>{item.label}</span>
-              <span
+      {/* Filtros rápidos com contadores + filtro por categoria */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar extrato">
+          {filters.map((item) => {
+            const active = filter === item.value;
+            return (
+              <button
+                key={item.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFilter(item.value)}
                 className={cn(
-                  'font-money rounded-[6px] px-1.5 py-0.5 text-[10px] font-semibold',
-                  active ? 'bg-black/15 text-brand-fg' : 'bg-surface-subtle text-fg-muted',
+                  'inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-brand',
+                  active
+                    ? 'border-transparent bg-brand text-brand-fg'
+                    : 'border-border bg-surface text-fg-muted hover:text-fg',
                 )}
               >
-                {item.count}
-              </span>
+                <span>{item.label}</span>
+                <span
+                  className={cn(
+                    'font-money rounded-[6px] px-1.5 py-0.5 text-[10px] font-semibold',
+                    active ? 'bg-black/15 text-brand-fg' : 'bg-surface-subtle text-fg-muted',
+                  )}
+                >
+                  {item.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Controle compacto de filtro por categoria */}
+        <div className="inline-flex items-center">
+          {selectedCategory && selectedCategoryMeta ? (
+            <div className="inline-flex items-center overflow-hidden rounded-[10px] border border-brand bg-surface">
+              <button
+                type="button"
+                onClick={() => setCategoryDialogOpen(true)}
+                className="inline-flex cursor-pointer items-center gap-1.5 py-1.5 pr-2 pl-2.5 text-xs font-medium text-fg transition hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-brand"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: selectedCategoryMeta.color }}
+                />
+                <span className="max-w-36 truncate">
+                  Categoria: <strong>{selectedCategoryMeta.name}</strong>
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label="Limpar filtro de categoria"
+                onClick={() => updateCategoryFilter(null)}
+                className="inline-flex h-full cursor-pointer items-center justify-center border-l border-border px-2 py-1.5 text-fg-muted transition hover:bg-surface-subtle hover:text-fg focus-visible:outline-2 focus-visible:outline-brand"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setCategoryDialogOpen(true)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg-muted transition hover:text-fg focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              <Tag className="h-3.5 w-3.5 shrink-0" />
+              <span>Categoria: Todas</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" />
             </button>
-          );
-        })}
+          )}
+        </div>
       </div>
+
+      {/* Barra compacta de subtotal quando uma categoria está filtrada */}
+      {selectedCategory && selectedCategoryMeta && !statementQuery.isLoading ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-surface px-3.5 py-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            {(() => {
+              const CatIcon = getCategoryIcon(selectedCategoryMeta.icon);
+              return (
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-surface-subtle"
+                  style={{ color: selectedCategoryMeta.color }}
+                >
+                  <CatIcon className="h-3.5 w-3.5" />
+                </span>
+              );
+            })()}
+            <p className="truncate text-xs font-semibold text-fg">
+              {selectedCategoryMeta.name}
+              <span className="font-money ml-1.5 font-normal text-fg-muted">
+                · {filteredEntries.length} {filteredEntries.length === 1 ? 'item' : 'itens'}
+              </span>
+            </p>
+          </div>
+          <span
+            className={cn(
+              'font-money shrink-0 text-sm font-semibold',
+              categorySubtotal.tone === 'positive'
+                ? 'text-positive'
+                : categorySubtotal.tone === 'danger'
+                  ? 'text-danger'
+                  : 'text-fg',
+            )}
+          >
+            {formatBRL(categorySubtotal.amountCents, { showSign: categorySubtotal.showSign })}
+          </span>
+        </div>
+      ) : null}
 
       {/* Em atraso (meses anteriores) — separado da competência do mês */}
       {showOverdueSection ? (
@@ -591,18 +945,27 @@ export function StatementPage() {
               <ListOrdered className="h-5 w-5" />
             </span>
             <p className="mt-3 text-sm font-semibold text-fg">
-              {filter === 'all'
+              {filter === 'all' && selectedCategory === null
                 ? `Nenhum lançamento em ${formatLongMonthLabel(monthKey)}`
                 : 'Nenhum item corresponde a este filtro'}
             </p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-fg-muted">
-              {filter === 'all'
+              {filter === 'all' && selectedCategory === null
                 ? 'Registre uma saída, entrada ou compra no cartão para acompanhar seu mês em tempo real.'
                 : 'Limpe o filtro para ver todos os movimentos do período.'}
             </p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              {filter !== 'all' ? (
-                <Button variant="secondary" size="sm" onClick={() => setFilter('all')}>
+              {filter !== 'all' || selectedCategory !== null ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setFilter('all');
+                    if (selectedCategory !== null) {
+                      updateCategoryFilter(null);
+                    }
+                  }}
+                >
                   Ver todos
                 </Button>
               ) : null}
@@ -680,6 +1043,79 @@ export function StatementPage() {
                       </Button>
                     </div>
                   </div>
+                </li>
+              );
+            }
+
+            if (entry.kind === 'card-installment') {
+              const { installment, bill } = entry;
+              const counter = `${String(installment.installment_number).padStart(2, '0')}/${String(installment.installments_count).padStart(2, '0')}`;
+              const displayDate = installment.purchased_on ?? installment.billing_month;
+
+              return (
+                <li key={entry.id}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditingCard({
+                        installment: {
+                          id: installment.id,
+                          purchase_id: installment.purchase_id,
+                          card_id: installment.card_id,
+                          billing_month: installment.billing_month,
+                          description: installment.description,
+                          category_id: installment.category_id,
+                          amount_cents: installment.amount_cents,
+                          installment_number: installment.installment_number,
+                          installments_count: installment.installments_count,
+                          purchased_on: displayDate,
+                          total_cents: installment.total_cents,
+                          is_override: installment.is_override,
+                          card: { name: bill.cardName },
+                        },
+                        billPayment:
+                          bill.status === 'paid'
+                            ? {
+                                status: 'paid',
+                                paid_amount_cents: bill.paidAmountCents,
+                              }
+                            : null,
+                      })
+                    }
+                    className="relative flex w-full cursor-pointer items-center justify-between gap-3 overflow-hidden rounded-2xl border border-border bg-surface py-3 pr-3.5 pl-4 text-left transition hover:border-fg-muted/30 focus-visible:outline-2 focus-visible:outline-brand"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-y-0 left-0 w-1.5"
+                      style={{ backgroundColor: bill.cardColor }}
+                    />
+
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <span
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-white"
+                        style={{ backgroundColor: bill.cardColor }}
+                      >
+                        <CreditCard className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate text-sm font-medium text-fg">
+                            {installment.description}
+                          </p>
+                          <Badge variant="neutral" className="font-money">
+                            Cartão · {counter}
+                          </Badge>
+                        </div>
+                        <p className="font-money mt-0.5 text-xs text-fg-muted">
+                          {formatShortDate(displayDate)} · {bill.cardName}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span className="font-money shrink-0 text-sm font-semibold text-danger sm:text-base">
+                      {formatBRL(-installment.amount_cents)}
+                    </span>
+                  </button>
                 </li>
               );
             }
@@ -810,7 +1246,6 @@ export function StatementPage() {
             const { tx } = entry;
             const isPaid = tx.status === 'paid';
             const isIncome = tx.kind === 'income';
-            const isStandalone = tx.recurring_rule_id === null;
             const isOverdue = !isPaid && tx.occurred_on < today;
             const Icon = getCategoryIcon(tx.category?.icon);
 
@@ -857,10 +1292,6 @@ export function StatementPage() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <p className="truncate text-sm font-medium text-fg">{tx.title}</p>
-                        {!isStandalone ? <Badge variant="neutral">Fixa</Badge> : null}
-                        {!isStandalone && tx.is_override ? (
-                          <Badge variant="neutral">Ajustada</Badge>
-                        ) : null}
                         {!isPaid ? (
                           <Badge variant={isOverdue ? 'danger' : 'warning'}>
                             {isOverdue ? 'Atrasada' : 'Pendente'}
@@ -886,41 +1317,35 @@ export function StatementPage() {
                   </span>
                 </button>
 
-                {isStandalone ? (
-                  <button
-                    type="button"
-                    aria-label={`Excluir ${tx.title}`}
-                    onClick={() => setOpenSwipeId(tx.id)}
-                    className="hidden h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-fg-muted opacity-0 transition hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand group-hover:opacity-100 md:inline-flex"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  aria-label={`Excluir ${tx.title}`}
+                  onClick={() => setOpenSwipeId(tx.id)}
+                  className="hidden h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-fg-muted opacity-0 transition hover:bg-danger-soft hover:text-danger focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-brand group-hover:opacity-100 md:inline-flex"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
               </div>
             );
 
             return (
               <li key={entry.id}>
-                {isStandalone ? (
-                  <SwipeableRow
-                    isOpen={openSwipeId === tx.id}
-                    onOpenChange={(open) => {
-                      setOpenSwipeId((current) => {
-                        if (open) return tx.id;
-                        return current === tx.id ? null : current;
-                      });
-                    }}
-                    onDelete={() => handleDeleteTx(tx)}
-                    isDeleting={
-                      deleteTransaction.isPending && deleteTransaction.variables === tx.id
-                    }
-                    itemLabel={tx.title}
-                  >
-                    {rowCard}
-                  </SwipeableRow>
-                ) : (
-                  rowCard
-                )}
+                <SwipeableRow
+                  isOpen={openSwipeId === tx.id}
+                  onOpenChange={(open) => {
+                    setOpenSwipeId((current) => {
+                      if (open) return tx.id;
+                      return current === tx.id ? null : current;
+                    });
+                  }}
+                  onDelete={() => handleDeleteTx(tx)}
+                  isDeleting={
+                    deleteTransaction.isPending && deleteTransaction.variables === tx.id
+                  }
+                  itemLabel={tx.title}
+                >
+                  {rowCard}
+                </SwipeableRow>
               </li>
             );
           })}
@@ -933,6 +1358,17 @@ export function StatementPage() {
         onOpenChange={(nextOpen) => {
           if (!nextOpen) {
             setEditingTx(null);
+          }
+        }}
+      />
+
+      <EditCardPurchaseSheet
+        installment={editingCard?.installment ?? null}
+        billPayment={editingCard?.billPayment ?? null}
+        open={editingCard !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setEditingCard(null);
           }
         }}
       />
@@ -950,6 +1386,121 @@ export function StatementPage() {
         }}
         isToggling={toggleBillPaid.isPending}
       />
+
+      {/* Seletor de categoria do extrato */}
+      <Dialog open={categoryDialogOpen} onOpenChange={setCategoryDialogOpen}>
+        <DialogContent
+          aria-describedby="statement-category-filter-desc"
+          className="flex max-h-[85dvh] flex-col overflow-hidden overflow-x-hidden overscroll-none p-0 pt-3 pb-0 md:max-w-md md:p-0 md:pb-0"
+        >
+          <div className="shrink-0 touch-none select-none border-b border-border px-5 pb-3 md:px-6 md:pt-5">
+            <DialogHeader className="mb-0 pr-9">
+              <DialogTitle>Filtrar por categoria</DialogTitle>
+              <DialogDescription id="statement-category-filter-desc" className="text-xs">
+                {formatLongMonthLabel(monthKey)} · Compras no cartão aparecem individualmente ao
+                filtrar.
+              </DialogDescription>
+            </DialogHeader>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y folga-sheet-scroll px-5 py-3 md:px-6">
+            <div className="flex flex-col gap-1.5">
+              <button
+                type="button"
+                aria-pressed={selectedCategory === null}
+                onClick={() => {
+                  updateCategoryFilter(null);
+                  setCategoryDialogOpen(false);
+                }}
+                className={cn(
+                  'flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm transition focus-visible:outline-2 focus-visible:outline-brand',
+                  selectedCategory === null
+                    ? 'border-brand bg-surface-subtle font-semibold text-fg'
+                    : 'border-border bg-bg font-medium text-fg hover:bg-surface-subtle/60',
+                )}
+              >
+                <span className="flex items-center gap-2.5">
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-surface text-fg-muted">
+                    <Tag className="h-3.5 w-3.5" />
+                  </span>
+                  <span>Todas as categorias</span>
+                </span>
+                {selectedCategory === null ? (
+                  <Check className="h-4 w-4 shrink-0 text-positive" />
+                ) : null}
+              </button>
+
+              {categoryFilterOptions.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-border px-3 py-6 text-center text-xs text-fg-muted">
+                  Nenhuma movimentação com categoria neste mês.
+                </p>
+              ) : (
+                categoryFilterOptions.map((option) => {
+                  const Icon = getCategoryIcon(option.icon);
+                  const isActive =
+                    (option.filter.kind === 'uncategorized' &&
+                      selectedCategory?.kind === 'uncategorized') ||
+                    (option.filter.kind === 'category' &&
+                      selectedCategory?.kind === 'category' &&
+                      option.filter.categoryId === selectedCategory.categoryId);
+
+                  return (
+                    <button
+                      key={option.key}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        updateCategoryFilter(option.filter);
+                        setCategoryDialogOpen(false);
+                      }}
+                      className={cn(
+                        'flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 text-left transition focus-visible:outline-2 focus-visible:outline-brand',
+                        isActive
+                          ? 'border-brand bg-surface-subtle text-fg'
+                          : 'border-border bg-bg text-fg hover:bg-surface-subtle/60',
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-surface"
+                          style={{ color: option.color }}
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium">{option.name}</span>
+                          <span className="font-money block text-[11px] text-fg-muted">
+                            {option.count} {option.count === 1 ? 'item' : 'itens'}
+                          </span>
+                        </span>
+                      </span>
+
+                      <span className="flex shrink-0 items-center gap-2">
+                        <span
+                          className={cn(
+                            'font-money text-xs font-semibold',
+                            option.isIncomeOnly ? 'text-positive' : 'text-fg',
+                          )}
+                        >
+                          {formatBRL(option.totalCents, { showSign: option.isIncomeOnly })}
+                        </span>
+                        {isActive ? <Check className="h-4 w-4 text-positive" /> : null}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="shrink-0 touch-none select-none flex items-center justify-end border-t border-border bg-surface px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] md:px-6 md:pb-4">
+            <Button variant="secondary" onClick={() => setCategoryDialogOpen(false)}>
+              Fechar
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

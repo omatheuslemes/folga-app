@@ -16,8 +16,6 @@ function makeTransaction(overrides: Partial<StatementTransaction> = {}): Stateme
     status: 'paid',
     paid_on: '2026-12-15',
     notes: 'Compra da semana',
-    recurring_rule_id: null,
-    is_override: false,
     created_at: '2026-12-15T12:00:00Z',
     updated_at: '2026-12-15T12:00:00Z',
     category: {
@@ -44,7 +42,6 @@ describe('buildEditTransactionInitialState', () => {
       competenceMonth: '2026-12-01',
       status: 'paid',
       notes: 'Compra da semana',
-      editScope: 'this_month',
     });
     expect(() => formatMonthLabel(state.competenceMonth, 'short')).not.toThrow();
     expect(formatMonthLabel(state.competenceMonth, 'short')).toBe('Dez 2026');

@@ -8,7 +8,6 @@ import {
   Download,
   Loader2,
   LogOut,
-  Repeat2,
   SlidersHorizontal,
   Tags,
   Wallet,
@@ -16,7 +15,6 @@ import {
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CategoriesSection } from '@/components/settings/CategoriesSection';
-import { RecurringRulesSection } from '@/components/settings/RecurringRulesSection';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -34,15 +32,14 @@ import { formatBRL, formatCentsForInput, parseSignedBRLToCents } from '@/lib/mon
 import { useAuth } from '@/providers/AuthProvider';
 import type { CardStartMode } from '@/types/database';
 
-type SettingsTab = 'fixas' | 'categorias' | 'preferencias';
+type SettingsTab = 'categorias' | 'preferencias';
 
 function resolveTab(raw: string | null): SettingsTab {
-  if (raw === 'categorias') return 'categorias';
   if (raw === 'preferencias') return 'preferencias';
-  return 'fixas';
+  return 'categorias';
 }
 
-export function RecurringSettingsPage() {
+export function SettingsPage() {
   const { user, signOut } = useAuth();
   const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -94,7 +91,7 @@ export function RecurringSettingsPage() {
     setSearchParams(
       (prev) => {
         const params = new URLSearchParams(prev);
-        if (next === 'fixas') {
+        if (next === 'categorias') {
           params.delete('tab');
         } else {
           params.set('tab', next);
@@ -200,24 +197,17 @@ export function RecurringSettingsPage() {
   return (
     <div className="flex flex-col gap-5">
       <header>
-        <h1 className="text-2xl font-bold tracking-tight text-fg">Fixas &amp; Categorias</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-fg">Ajustes</h1>
         <p className="mt-0.5 text-xs text-fg-muted">
-          Gerencie contas recorrentes, categorias personalizadas, preferências e exportação de dados.
+          Gerencie categorias personalizadas, preferências e exportação de dados.
         </p>
       </header>
 
       <Tabs.Root value={activeTab} onValueChange={handleTabChange} className="flex flex-col gap-5">
         <Tabs.List
-          aria-label="Seções de fixas, categorias e preferências"
-          className="grid w-full max-w-lg grid-cols-3 gap-1 rounded-[10px] border border-border bg-surface p-1"
+          aria-label="Seções de categorias e preferências"
+          className="grid w-full max-w-md grid-cols-2 gap-1 rounded-[10px] border border-border bg-surface p-1"
         >
-          <Tabs.Trigger
-            value="fixas"
-            className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-transparent px-2.5 py-2 text-xs font-medium text-fg-muted transition focus-visible:outline-2 focus-visible:outline-brand data-[state=active]:border-border data-[state=active]:bg-surface-subtle data-[state=active]:text-fg"
-          >
-            <Repeat2 className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Contas fixas</span>
-          </Tabs.Trigger>
           <Tabs.Trigger
             value="categorias"
             className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[8px] border border-transparent px-2.5 py-2 text-xs font-medium text-fg-muted transition focus-visible:outline-2 focus-visible:outline-brand data-[state=active]:border-border data-[state=active]:bg-surface-subtle data-[state=active]:text-fg"
@@ -233,11 +223,6 @@ export function RecurringSettingsPage() {
             <span className="truncate">Preferências</span>
           </Tabs.Trigger>
         </Tabs.List>
-
-        {/* ===================== ABA CONTAS FIXAS ===================== */}
-        <Tabs.Content value="fixas" className="focus:outline-none">
-          <RecurringRulesSection />
-        </Tabs.Content>
 
         {/* ===================== ABA CATEGORIAS ===================== */}
         <Tabs.Content value="categorias" className="focus:outline-none">

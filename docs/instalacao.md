@@ -35,10 +35,11 @@ npm install
 1. Acesse o painel do Supabase e clique em **New project**.
 2. Escolha nome, região mais próxima (ex.: `South America (São Paulo)`) e uma senha forte para o banco.
 3. Aguarde a inicialização do projeto e abra **SQL Editor** no menu lateral.
-4. Copie e execute os 3 arquivos de [`../supabase/`](../supabase/) **nesta ordem exata** (cada arquivo é idempotente e pode ser reexecutado com segurança se necessário):
-   1. `supabase/001_initial_schema.sql` — cria extensão `pgcrypto`, 11 tabelas, índices, triggers `updated_at`, RLS, seed automático (`on_auth_user_created`) e RPCs `ensure_month_entries` e `create_card_purchase`.
+4. Copie e execute os 4 arquivos de [`../supabase/`](../supabase/) **nesta ordem exata** (cada arquivo é idempotente e pode ser reexecutado com segurança se necessário):
+   1. `supabase/001_initial_schema.sql` — cria extensão `pgcrypto`, schema base histórico, índices, triggers `updated_at`, RLS, seed automático (`on_auth_user_created`) e RPCs iniciais (`create_card_purchase` e a antiga função de recorrência).
    2. `supabase/002_loans_and_balance_rpcs.sql` — cria as RPCs `get_cash_balance`, `create_loan`, `toggle_loan_installment`, `apply_loan_amortization` e `update_card_purchase_details`.
-   3. `supabase/003_recurring_rpcs.sql` — cria as RPCs `update_recurring_rule_scope` e `stop_recurring_rule`.
+   3. `supabase/003_recurring_rpcs.sql` — script histórico de recorrências (mantido para rastreabilidade).
+   4. `supabase/004_remove_recurring.sql` — remove o módulo de recorrências, recria as policies RLS de `transactions` limpas e deixa o banco com **10 tabelas** e **6 RPCs**.
 
 ---
 
@@ -47,7 +48,7 @@ npm install
 Projetos Supabase com privilégios restritos no schema `public` retornam **`403 (Forbidden)`** nas chamadas PostgREST quando não há `GRANT` explícito para a role `authenticated` — mesmo com as políticas RLS criadas corretamente.
 
 > [!IMPORTANT]
-> Após rodar os scripts `001`–`003`, execute este bloco SQL complementar no **SQL Editor** do Supabase para garantir as permissões mínimas necessárias sem alterar os arquivos `.sql` originais:
+> Após rodar os scripts `001`–`004`, execute este bloco SQL complementar no **SQL Editor** do Supabase para garantir as permissões mínimas necessárias sem alterar os arquivos `.sql` originais:
 
 ```sql
 GRANT USAGE ON SCHEMA public TO authenticated;
@@ -56,7 +57,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public.user_settings,
   public.categories,
   public.cards,
-  public.recurring_rules,
   public.transactions,
   public.card_purchases,
   public.card_installments,
@@ -70,7 +70,6 @@ REVOKE ALL ON TABLE
   public.user_settings,
   public.categories,
   public.cards,
-  public.recurring_rules,
   public.transactions,
   public.card_purchases,
   public.card_installments,
@@ -84,7 +83,7 @@ NOTIFY pgrst, 'reload schema';
 ```
 
 > [!NOTE]
-> As 9 funções RPC já incluem `REVOKE ALL ... FROM PUBLIC, anon;` e `GRANT EXECUTE ... TO authenticated;` nos próprios scripts `001`–`003`.
+> As 6 funções RPC ativas já incluem `REVOKE ALL ... FROM PUBLIC, anon;` e `GRANT EXECUTE ... TO authenticated;` nos próprios scripts `001`–`002`.
 
 ---
 

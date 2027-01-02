@@ -1,6 +1,6 @@
 # Folga
 
-Aplicativo PWA de controle financeiro pessoal **offline-first**, em português do Brasil, feito para registrar receitas, despesas, contas fixas, compras parceladas no cartão e financiamentos com integridade numérica em centavos inteiros — sem IA, sem Open Finance e sem ruído visual.
+Aplicativo PWA de controle financeiro pessoal **offline-first**, em português do Brasil, feito para registrar receitas, despesas, compras parceladas no cartão e financiamentos com integridade numérica em centavos inteiros — sem IA, sem Open Finance e sem ruído visual.
 
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-163300?style=flat-square)](./LICENSE)
 [![React 19](https://img.shields.io/badge/React-19.3-149ECA?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
@@ -23,17 +23,17 @@ Capturas de tela (com dados fictícios) serão adicionadas em [`./docs/assets/`]
 | Extrato | `./docs/assets/extrato.png` | Lista unificada de lançamentos, faturas e financiamentos |
 | Cartões & Financiamentos | `./docs/assets/cartoes-financiamentos.png` | Faturas do mês, parcelas e barra segmentada de quitação |
 | Lançamento Rápido | `./docs/assets/lancamento-rapido.png` | Sheet modal com abas de saída, entrada e compra no cartão |
-| Fixas & Categorias | `./docs/assets/fixas-categorias.png` | Regras recorrentes, categorias personalizadas e preferências |
+| Ajustes | `./docs/assets/ajustes.png` | Categorias personalizadas, preferências e exportação CSV |
 
 ---
 
 ## Funcionalidades principais
 
 - **Visão Geral:** saldo atual real calculado no servidor (`get_cash_balance`), saldo previsto no mês atual (ou resultado líquido em outros meses), resumo de entradas/saídas, próximas contas pendentes com baixa rápida e gastos por categoria sem dupla contagem.
-- **Extrato unificado:** lançamentos avulsos, contas fixas materializadas, faturas consolidadas de cartão, parcelas de financiamento e amortizações extras — com swipe/ações rápidas e filtros por tipo/pendência.
+- **Extrato unificado:** lançamentos avulsos, faturas consolidadas de cartão, parcelas de financiamento e amortizações extras — com swipe/ações rápidas e filtros por tipo/pendência.
 - **Cartões de crédito:** compras à vista ou parceladas (1x a 24x) com escolha do modo de entrada (valor total ou valor da parcela), resto da divisão alocado na 1ª parcela, blindagem visual para faturas pagas e mês inicial configurável (`current` ou `next`).
 - **Financiamentos:** controle de contratos (1 a 480 parcelas) com separação entre parcelas pré-existentes (`preexisting`, que não descontam do saldo atual) e parcelas acompanhadas no app (`app`), barra segmentada de progresso e amortização extra (`reduce_term` ou `reduce_amount`).
-- **Fixas & Categorias:** contas/receitas recorrentes com edição *"só este mês"* ou *"este e os próximos"* (split atômico preservando histórico pago), categorias personalizadas com ícone/cor e 15 categorias padrão criadas automaticamente no cadastro.
+- **Ajustes:** categorias personalizadas com ícone/cor (15 categorias padrão criadas automaticamente no cadastro), saldo inicial, preferência de mês inicial do cartão, tema e exportação CSV.
 - **Exportação CSV segura:** compatível com Microsoft Excel PT-BR (separador `;`, UTF-8 BOM, vírgula decimal, proteção contra *CSV Formula Injection*) e marcação explícita de faturas pagas como `Não (evita dupla contagem)`.
 - **PWA Offline-first e temas:** cache local persistido em IndexedDB por até 24h (leitura offline com banner discreto e bloqueio seguro de escrita sem conexão) e alternância entre temas claro, escuro e sistema.
 
@@ -75,7 +75,8 @@ cp .env.example .env.local
 5. No **SQL Editor** do Supabase, execute os scripts em [`./supabase/`](./supabase/) **exatamente nesta ordem**:
    1. `supabase/001_initial_schema.sql`
    2. `supabase/002_loans_and_balance_rpcs.sql`
-   3. `supabase/003_recurring_rpcs.sql`
+   3. `supabase/003_recurring_rpcs.sql` *(histórico)*
+   4. `supabase/004_remove_recurring.sql` *(remove o módulo de recorrências)*
 6. Caso seu projeto Supabase tenha privilégios restritos no schema `public` (erro `403`), execute também o bloco SQL complementar de `GRANT` documentado em [`./docs/instalacao.md`](./docs/instalacao.md#4-permissões-grant-obrigatórias-em-projetos-restritos).
 7. Inicie o servidor local:
 
@@ -112,11 +113,11 @@ Se alguma variável estiver ausente ou inválida, o app exibe automaticamente a 
 
 ## Exemplos de uso
 
-1. **Primeiro acesso e saldo inicial:** entre em `/auth`, crie sua conta (ou acesse uma existente) e configure o saldo inicial e a data de corte em **Fixas & Categorias → Preferências** (`/fixas?tab=preferencias`).
+1. **Primeiro acesso e saldo inicial:** entre em `/auth`, crie sua conta (ou acesse uma existente) e configure o saldo inicial e a data de corte em **Ajustes → Preferências** (`/ajustes?tab=preferencias`).
 2. **Registrar lançamento ou compra no cartão:** clique em **Novo lançamento** (desktop) ou no botão `+` (mobile), escolha **Saída**, **Entrada** ou **Cartão** e informe valor, categoria e parcelas.
 3. **Dar baixa em 1 toque:** na **Visão Geral** (`/`) ou no **Extrato** (`/extrato`), marque contas pendentes, faturas abertas ou parcelas de financiamento como pagas.
 4. **Amortizar financiamento:** em **Cartões & Financiamentos → Financiamentos** (`/cartoes?tab=financiamentos`), registre uma amortização escolhendo reduzir o prazo (`reduce_term`) ou o valor das próximas parcelas (`reduce_amount`).
-5. **Exportar planilha CSV:** em **Fixas & Categorias → Preferências**, exporte o mês atual ou o histórico completo pronto para abrir no Excel PT-BR.
+5. **Exportar planilha CSV:** em **Ajustes → Preferências**, exporte o mês atual ou o histórico completo pronto para abrir no Excel PT-BR.
 
 ---
 
@@ -138,21 +139,22 @@ folga-app/
 │   │   ├── cards/            # Formulário de cartão e edição de compra
 │   │   ├── layout/           # AppShell, BrandMark, EnvSetupScreen, ErrorBoundary, QuickAddSheet
 │   │   ├── loans/            # Criação, detalhes e amortização de financiamentos
-│   │   ├── settings/         # Seções de categorias e contas fixas
+│   │   ├── settings/         # Seção de categorias
 │   │   ├── statement/        # Detalhe de fatura, edição, swipe (+ __tests__/)
 │   │   └── ui/               # Primitivos (Badge, Button, Card, Dialog, Input, SegmentedBar, ThemeToggle, Toast)
 │   ├── hooks/                # useFinanceData (queries/mutations/RPCs) e useBodyScrollLock
 │   ├── lib/                  # Regras puras (balances, dates, money, overview, loans, csv, env, query-client...) + __tests__/
-│   ├── pages/                # AuthPage, OverviewPage, StatementPage, CardsLoansPage, RecurringSettingsPage
+│   ├── pages/                # AuthPage, OverviewPage, StatementPage, CardsLoansPage, SettingsPage
 │   ├── providers/            # AuthProvider e ThemeProvider
 │   ├── types/                # Tipos TypeScript do schema Supabase (database.ts)
 │   ├── App.tsx               # Roteamento SPA e guarda de autenticação
 │   ├── index.css             # Tokens e estilos Tailwind v4
 │   └── main.tsx              # Bootstrap com PersistQueryClientProvider (IndexedDB)
 ├── supabase/
-│   ├── 001_initial_schema.sql        # Schema, índices, triggers, RLS, seed e RPCs base
+│   ├── 001_initial_schema.sql        # Schema base histórico, índices, triggers, RLS, seed e RPCs iniciais
 │   ├── 002_loans_and_balance_rpcs.sql # RPCs de saldo real, financiamentos e edição de compra
-│   └── 003_recurring_rpcs.sql        # RPCs de edição/split e encerramento de recorrências
+│   ├── 003_recurring_rpcs.sql        # Migration histórica de recorrências (mantida para rastreabilidade)
+│   └── 004_remove_recurring.sql      # Remoção completa do módulo de recorrências e recriação de RLS
 ├── .env.example              # Modelo seguro de variáveis de ambiente
 ├── index.html                # HTML base, metadados PWA e script anti-FOUC de tema
 ├── package.json              # Dependências e scripts npm
@@ -165,7 +167,7 @@ folga-app/
 
 ## Rotas e RPCs
 
-O Folga **não possui backend REST próprio**: o frontend acessa o PostgreSQL diretamente via `@supabase/supabase-js` (PostgREST protegido por RLS) e 9 funções RPC `SECURITY INVOKER`.
+O Folga **não possui backend REST próprio**: o frontend acessa o PostgreSQL diretamente via `@supabase/supabase-js` (PostgREST protegido por RLS) e 6 funções RPC `SECURITY INVOKER`.
 
 **Rotas do frontend (SPA):**
 
@@ -175,9 +177,10 @@ O Folga **não possui backend REST próprio**: o frontend acessa o PostgreSQL di
 | `/` | Protegida | Visão Geral (saldo, previsão, pendências e categorias) |
 | `/extrato` | Protegida | Extrato mensal unificado |
 | `/cartoes` | Protegida | Cartões e Financiamentos (`?tab=financiamentos`) |
-| `/fixas` | Protegida | Contas fixas, categorias (`?tab=categorias`) e preferências (`?tab=preferencias`) |
+| `/ajustes` | Protegida | Categorias (aba padrão) e preferências (`?tab=preferencias`) |
+| `/fixas` | Protegida | Redireciona para `/ajustes` (compatibilidade com links antigos) |
 
-**Resumo das RPCs do Supabase:** `ensure_month_entries`, `create_card_purchase`, `get_cash_balance`, `create_loan`, `toggle_loan_installment`, `apply_loan_amortization`, `update_card_purchase_details`, `update_recurring_rule_scope` e `stop_recurring_rule`.
+**Resumo das RPCs do Supabase:** `create_card_purchase`, `get_cash_balance`, `create_loan`, `toggle_loan_installment`, `apply_loan_amortization` e `update_card_purchase_details`.
 
 Contratos completos, parâmetros, idempotência e exemplos de chamada em [`./docs/api.md`](./docs/api.md).
 
@@ -202,7 +205,7 @@ Passo a passo completo e instalação PWA (iPhone/Android) em [`./docs/deploy.md
 - [`./docs/arquitetura.md`](./docs/arquitetura.md) — Arquitetura offline-first, regras financeiras e diagrama Mermaid
 - [`./docs/instalacao.md`](./docs/instalacao.md) — Guia detalhado de instalação, Supabase, `GRANT`s e PowerShell
 - [`./docs/banco-de-dados.md`](./docs/banco-de-dados.md) — Tabelas, triggers, RLS, `GRANT`s e diagrama ERD
-- [`./docs/api.md`](./docs/api.md) — Contrato das 9 RPCs do Supabase e rotas SPA
+- [`./docs/api.md`](./docs/api.md) — Contrato das 6 RPCs do Supabase e rotas SPA
 - [`./docs/deploy.md`](./docs/deploy.md) — Deploy na Vercel, Supabase Auth e instalação PWA
 - [`./docs/decisoes.md`](./docs/decisoes.md) — ADRs das principais decisões técnicas
 - [`./docs/faq.md`](./docs/faq.md) — Perguntas frequentes

@@ -20,7 +20,7 @@ export function DialogOverlay({
   return (
     <DialogPrimitive.Overlay
       className={cn(
-        'folga-dialog-overlay fixed inset-0 z-50 bg-[#0D110E]/55 backdrop-blur-[2px] touch-none overscroll-none',
+        'folga-dialog-overlay fixed inset-0 z-50 bg-[#0D110E]/55 backdrop-blur-[3px] touch-none overscroll-none',
         className,
       )}
       {...props}
@@ -41,7 +41,7 @@ export function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         className={cn(
-          'folga-dialog-content fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] w-full max-w-full flex-col overflow-x-hidden overflow-y-auto overscroll-none rounded-t-2xl border border-border bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] text-fg focus:outline-none md:inset-auto md:top-1/2 md:left-1/2 md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:p-6 md:pb-6',
+          'folga-dialog-content folga-sheet-surface will-change-transform fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] w-full max-w-full flex-col overflow-x-hidden overflow-y-auto overscroll-none rounded-t-[24px] border-t border-white/75 bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] text-fg focus:outline-none dark:border-white/15 md:inset-auto md:top-1/2 md:left-1/2 md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:border md:border-border md:p-6 md:pb-6 md:dark:border-border',
           className,
         )}
         {...props}

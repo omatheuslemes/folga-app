@@ -1,5 +1,5 @@
 import type { MonthSummaryResult } from '@/lib/balances';
-import { dateFromMonthAndDay } from '@/lib/dates';
+import { dateFromMonthAndDay, formatShortDate } from '@/lib/dates';
 import type {
   CardBillStatus,
   LoanInstallmentOrigin,
@@ -47,6 +47,11 @@ export interface ComputeCategoryBreakdownInput {
   categories: ReadonlyArray<OverviewCategoryLike>;
 }
 
+export type CategoryFilterTarget =
+  | { kind: 'category'; categoryId: string }
+  | { kind: 'uncategorized' }
+  | { kind: 'others_bucket'; excludedCategoryIds: string[] };
+
 export interface CategoryBreakdownItem {
   categoryId: string | null;
   name: string;
@@ -54,10 +59,11 @@ export interface CategoryBreakdownItem {
   icon: string;
   amountCents: number;
   percent: number;
+  filterTarget: CategoryFilterTarget;
 }
 
-const UNCATEGORIZED_KEY = '__uncategorized__';
-const LOAN_AMORTIZATION_KEY = '__loan_amortization__';
+export const UNCATEGORIZED_KEY = '__uncategorized__';
+export const LOAN_AMORTIZATION_KEY = '__loan_amortization__';
 const OTHER_CATEGORY_ID = '__other__';
 
 /**
@@ -114,7 +120,12 @@ export function computeCategoryBreakdown(
   }
 
   let grandTotalCents = 0;
-  const rawItems: Array<Omit<CategoryBreakdownItem, 'percent'>> = [];
+  const rawItems: Array<
+    Omit<CategoryBreakdownItem, 'percent' | 'filterTarget'> & {
+      bucketKey: string;
+      filterTarget: CategoryFilterTarget;
+    }
+  > = [];
 
   for (const [key, amountCents] of totalsByKey.entries()) {
     if (amountCents <= 0) {
@@ -129,6 +140,8 @@ export function computeCategoryBreakdown(
         color: '#64748B',
         icon: 'tag',
         amountCents,
+        bucketKey: UNCATEGORIZED_KEY,
+        filterTarget: { kind: 'uncategorized' },
       });
       continue;
     }
@@ -140,6 +153,8 @@ export function computeCategoryBreakdown(
         color: '#0F766E',
         icon: 'landmark',
         amountCents,
+        bucketKey: LOAN_AMORTIZATION_KEY,
+        filterTarget: { kind: 'category', categoryId: LOAN_AMORTIZATION_KEY },
       });
       continue;
     }
@@ -154,6 +169,8 @@ export function computeCategoryBreakdown(
       color: cat.color,
       icon: cat.icon,
       amountCents,
+      bucketKey: cat.id,
+      filterTarget: { kind: 'category', categoryId: cat.id },
     });
   }
 
@@ -170,7 +187,7 @@ export function computeCategoryBreakdown(
       : 0;
 
   if (rawItems.length <= 7) {
-    return rawItems.map((item) => ({
+    return rawItems.map(({ bucketKey: _bucketKey, ...item }) => ({
       ...item,
       percent: toPercent(item.amountCents),
     }));
@@ -183,7 +200,9 @@ export function computeCategoryBreakdown(
     otherSum += item.amountCents;
   }
 
-  const result: CategoryBreakdownItem[] = topSix.map((item) => ({
+  const excludedCategoryIds = topSix.map((item) => item.bucketKey);
+
+  const result: CategoryBreakdownItem[] = topSix.map(({ bucketKey: _bucketKey, ...item }) => ({
     ...item,
     percent: toPercent(item.amountCents),
   }));
@@ -196,10 +215,277 @@ export function computeCategoryBreakdown(
       icon: 'tag',
       amountCents: otherSum,
       percent: toPercent(otherSum),
+      filterTarget: { kind: 'others_bucket', excludedCategoryIds },
     });
   }
 
   return result;
+}
+
+export interface OverviewTransactionForDetail {
+  id: string;
+  kind: TransactionKind;
+  title: string;
+  amount_cents: number;
+  occurred_on: string;
+  status: TransactionStatus;
+  category_id: string | null;
+}
+
+export interface OverviewCardInstallmentForDetail {
+  id: string;
+  description: string;
+  amount_cents: number;
+  installment_number: number;
+  installments_count: number;
+  billing_month: string;
+  purchased_on: string | null;
+  category_id: string | null;
+  cardName: string;
+  cardColor: string;
+}
+
+export interface OverviewLoanInstallmentForDetail {
+  id: string;
+  loan_name: string;
+  origin: LoanInstallmentOrigin;
+  status: LoanInstallmentStatus;
+  amount_cents: number;
+  paid_amount_cents: number | null;
+  installment_number: number;
+  total_installments: number;
+  due_month: string;
+  due_day?: number | null;
+  paid_on?: string | null;
+  category_id: string | null;
+}
+
+export interface OverviewLoanExtraPaymentForDetail {
+  id: string;
+  loan_name: string;
+  amount_cents: number;
+  payment_date: string;
+  category_id: string | null;
+}
+
+export interface GetCategoryItemsForMonthInput<
+  TTx extends OverviewTransactionForDetail = OverviewTransactionForDetail,
+  TCardInst extends OverviewCardInstallmentForDetail = OverviewCardInstallmentForDetail,
+  TLoanInst extends OverviewLoanInstallmentForDetail = OverviewLoanInstallmentForDetail,
+  TLoanExtra extends OverviewLoanExtraPaymentForDetail = OverviewLoanExtraPaymentForDetail,
+> {
+  transactions: ReadonlyArray<TTx>;
+  cardInstallments: ReadonlyArray<TCardInst>;
+  loanInstallments: ReadonlyArray<TLoanInst>;
+  loanExtraPayments?: ReadonlyArray<TLoanExtra>;
+  target: CategoryFilterTarget;
+}
+
+export interface CategoryDetailBaseItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  dateLabel: string;
+  sortDate: string;
+  amountCents: number;
+  status: 'paid' | 'pending' | 'card';
+  accentColor: string | null;
+}
+
+export type CategoryDetailItem<
+  TTx extends OverviewTransactionForDetail = OverviewTransactionForDetail,
+  TCardInst extends OverviewCardInstallmentForDetail = OverviewCardInstallmentForDetail,
+  TLoanInst extends OverviewLoanInstallmentForDetail = OverviewLoanInstallmentForDetail,
+  TLoanExtra extends OverviewLoanExtraPaymentForDetail = OverviewLoanExtraPaymentForDetail,
+> =
+  | (CategoryDetailBaseItem & { source: 'transaction'; original: TTx })
+  | (CategoryDetailBaseItem & { source: 'card_installment'; original: TCardInst })
+  | (CategoryDetailBaseItem & { source: 'loan_installment'; original: TLoanInst })
+  | (CategoryDetailBaseItem & { source: 'loan_extra_payment'; original: TLoanExtra });
+
+export interface CategoryItemsForMonthResult<
+  TTx extends OverviewTransactionForDetail = OverviewTransactionForDetail,
+  TCardInst extends OverviewCardInstallmentForDetail = OverviewCardInstallmentForDetail,
+  TLoanInst extends OverviewLoanInstallmentForDetail = OverviewLoanInstallmentForDetail,
+  TLoanExtra extends OverviewLoanExtraPaymentForDetail = OverviewLoanExtraPaymentForDetail,
+> {
+  items: CategoryDetailItem<TTx, TCardInst, TLoanInst, TLoanExtra>[];
+  totalCents: number;
+  count: number;
+}
+
+function matchesTarget(
+  categoryId: string | null,
+  target: CategoryFilterTarget,
+  excludedSet: ReadonlySet<string> | null,
+  isLoanExtraPayment: boolean,
+): boolean {
+  if (target.kind === 'category') {
+    if (target.categoryId === LOAN_AMORTIZATION_KEY) {
+      return isLoanExtraPayment && categoryId === null;
+    }
+    return categoryId === target.categoryId;
+  }
+
+  if (target.kind === 'uncategorized') {
+    return categoryId === null;
+  }
+
+  const bucketKey =
+    categoryId !== null
+      ? categoryId
+      : isLoanExtraPayment
+        ? LOAN_AMORTIZATION_KEY
+        : UNCATEGORIZED_KEY;
+  return !excludedSet?.has(bucketKey);
+}
+
+/**
+ * Retorna os lançamentos detalhados de uma categoria (ou bucket "Sem categoria" / "Outras")
+ * usando exatamente as mesmas 4 fontes de despesa de `computeCategoryBreakdown`,
+ * garantindo conciliação exata de centavos sem nunca somar `card_bill_payments`.
+ */
+export function getCategoryItemsForMonth<
+  TTx extends OverviewTransactionForDetail = OverviewTransactionForDetail,
+  TCardInst extends OverviewCardInstallmentForDetail = OverviewCardInstallmentForDetail,
+  TLoanInst extends OverviewLoanInstallmentForDetail = OverviewLoanInstallmentForDetail,
+  TLoanExtra extends OverviewLoanExtraPaymentForDetail = OverviewLoanExtraPaymentForDetail,
+>(
+  input: GetCategoryItemsForMonthInput<TTx, TCardInst, TLoanInst, TLoanExtra>,
+): CategoryItemsForMonthResult<TTx, TCardInst, TLoanInst, TLoanExtra> {
+  const { target } = input;
+  const excludedSet =
+    target.kind === 'others_bucket' ? new Set(target.excludedCategoryIds) : null;
+
+  const items: CategoryDetailItem<TTx, TCardInst, TLoanInst, TLoanExtra>[] = [];
+
+  for (const tx of input.transactions) {
+    if (tx.kind !== 'expense') {
+      continue;
+    }
+    const amountCents = Math.trunc(tx.amount_cents);
+    if (amountCents <= 0) {
+      continue;
+    }
+    if (!matchesTarget(tx.category_id, target, excludedSet, false)) {
+      continue;
+    }
+
+    items.push({
+      source: 'transaction',
+      id: `tx:${tx.id}`,
+      title: tx.title,
+      subtitle: '',
+      dateLabel: formatShortDate(tx.occurred_on),
+      sortDate: tx.occurred_on,
+      amountCents,
+      status: tx.status === 'pending' ? 'pending' : 'paid',
+      accentColor: null,
+      original: tx,
+    });
+  }
+
+  for (const inst of input.cardInstallments) {
+    const amountCents = Math.trunc(inst.amount_cents);
+    if (amountCents <= 0) {
+      continue;
+    }
+    if (!matchesTarget(inst.category_id, target, excludedSet, false)) {
+      continue;
+    }
+
+    const counter = `${String(inst.installment_number).padStart(2, '0')}/${String(inst.installments_count).padStart(2, '0')}`;
+    const sortDate = inst.purchased_on ?? inst.billing_month;
+
+    items.push({
+      source: 'card_installment',
+      id: `card-inst:${inst.id}`,
+      title: inst.description,
+      subtitle: `${inst.cardName} · ${counter}`,
+      dateLabel: formatShortDate(sortDate),
+      sortDate,
+      amountCents,
+      status: 'card',
+      accentColor: inst.cardColor,
+      original: inst,
+    });
+  }
+
+  for (const inst of input.loanInstallments) {
+    if (inst.origin !== 'app' || inst.status === 'amortized') {
+      continue;
+    }
+    const amountCents = Math.trunc(
+      inst.status === 'paid' ? (inst.paid_amount_cents ?? inst.amount_cents) : inst.amount_cents,
+    );
+    if (amountCents <= 0) {
+      continue;
+    }
+    if (!matchesTarget(inst.category_id, target, excludedSet, false)) {
+      continue;
+    }
+
+    const counter = `${String(inst.installment_number).padStart(2, '0')}/${String(inst.total_installments).padStart(2, '0')}`;
+    const dueDate = dateFromMonthAndDay(inst.due_month, inst.due_day ?? null);
+    const sortDate = inst.status === 'paid' && inst.paid_on ? inst.paid_on : dueDate;
+
+    items.push({
+      source: 'loan_installment',
+      id: `loan-inst:${inst.id}`,
+      title: inst.loan_name,
+      subtitle: `Financ. ${counter}`,
+      dateLabel: formatShortDate(sortDate),
+      sortDate,
+      amountCents,
+      status: inst.status === 'paid' ? 'paid' : 'pending',
+      accentColor: null,
+      original: inst,
+    });
+  }
+
+  for (const extra of input.loanExtraPayments ?? []) {
+    const amountCents = Math.trunc(extra.amount_cents);
+    if (amountCents <= 0) {
+      continue;
+    }
+    if (!matchesTarget(extra.category_id, target, excludedSet, true)) {
+      continue;
+    }
+
+    items.push({
+      source: 'loan_extra_payment',
+      id: `loan-extra:${extra.id}`,
+      title: extra.loan_name,
+      subtitle: 'Amortização',
+      dateLabel: formatShortDate(extra.payment_date),
+      sortDate: extra.payment_date,
+      amountCents,
+      status: 'paid',
+      accentColor: null,
+      original: extra,
+    });
+  }
+
+  items.sort((a, b) => {
+    if (a.amountCents !== b.amountCents) {
+      return b.amountCents - a.amountCents;
+    }
+    if (a.sortDate !== b.sortDate) {
+      return a.sortDate < b.sortDate ? 1 : -1;
+    }
+    return a.title.localeCompare(b.title, 'pt-BR');
+  });
+
+  let totalCents = 0;
+  for (const item of items) {
+    totalCents += item.amountCents;
+  }
+
+  return {
+    items,
+    totalCents,
+    count: items.length,
+  };
 }
 
 export interface PendingTransactionLike {

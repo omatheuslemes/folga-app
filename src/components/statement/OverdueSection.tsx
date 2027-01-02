@@ -299,7 +299,6 @@ export function OverdueSection({
                       <Badge variant="danger">
                         {formatMonthLabel(item.competenceMonth, 'short')}
                       </Badge>
-                      {item.isRecurring ? <Badge variant="neutral">Fixa</Badge> : null}
                     </div>
                     <p className="font-money mt-0.5 truncate text-xs text-fg-muted">
                       {formatShortDate(item.occurredOn)}

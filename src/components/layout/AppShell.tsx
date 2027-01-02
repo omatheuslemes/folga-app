@@ -1,12 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   CreditCard,
   LayoutGrid,
   ListOrdered,
   LogOut,
+  Moon,
   Plus,
-  Repeat2,
+  SlidersHorizontal,
+  Sun,
   WifiOff,
   type LucideIcon,
 } from 'lucide-react';
@@ -15,6 +17,7 @@ import { QuickAddSheet, type QuickAddTab } from '@/components/layout/QuickAddShe
 import { Button } from '@/components/ui/Button';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { useAuth } from '@/providers/AuthProvider';
+import { useTheme } from '@/providers/ThemeProvider';
 import { cn } from '@/lib/cn';
 
 interface NavItem {
@@ -34,7 +37,7 @@ const NAV_ITEMS: readonly NavItem[] = [
     shortLabel: 'Cartões',
     Icon: CreditCard,
   },
-  { to: '/fixas', label: 'Fixas & Categorias', shortLabel: 'Fixas', Icon: Repeat2 },
+  { to: '/ajustes', label: 'Ajustes', shortLabel: 'Ajustes', Icon: SlidersHorizontal },
 ];
 
 export interface OpenQuickAddOptions {
@@ -58,14 +61,37 @@ export function useQuickAdd(): QuickAddContextValue {
 
 export function AppShell() {
   const { user, signOut } = useAuth();
+  const { resolvedTheme, setTheme } = useTheme();
+  const location = useLocation();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddTab, setQuickAddTab] = useState<QuickAddTab>('expense');
   const [quickAddDate, setQuickAddDate] = useState<string | undefined>(undefined);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine,
   );
-  const [navCompact, setNavCompact] = useState(false);
+  const [navCollapsed, setNavCollapsed] = useState(false);
   const lastScrollYRef = useRef(0);
+  const ignoreCollapseUntilRef = useRef(0);
+
+  const isDark = resolvedTheme === 'dark';
+
+  const activeNavItem = useMemo<NavItem>(() => {
+    const matched = NAV_ITEMS.find((item) =>
+      item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
+    );
+    return matched ?? NAV_ITEMS[0]!;
+  }, [location.pathname]);
+
+  const ActiveNavIcon = activeNavItem.Icon;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const currentY = Math.max(0, window.scrollY);
+    lastScrollYRef.current = currentY;
+    if (currentY <= 48) {
+      setNavCollapsed(false);
+    }
+  }, [location.pathname]);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -82,7 +108,7 @@ export function AppShell() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    lastScrollYRef.current = window.scrollY;
+    lastScrollYRef.current = Math.max(0, window.scrollY);
 
     const handleScroll = () => {
       if (document.body.style.position === 'fixed') {
@@ -92,13 +118,15 @@ export function AppShell() {
       const lastY = lastScrollYRef.current;
 
       if (currentY <= 48) {
-        setNavCompact(false);
+        setNavCollapsed(false);
         lastScrollYRef.current = currentY;
       } else if (currentY - lastY > 6) {
-        setNavCompact(true);
+        if (Date.now() >= ignoreCollapseUntilRef.current) {
+          setNavCollapsed(true);
+        }
         lastScrollYRef.current = currentY;
       } else if (lastY - currentY > 6) {
-        setNavCompact(false);
+        setNavCollapsed(false);
         lastScrollYRef.current = currentY;
       }
     };
@@ -107,6 +135,14 @@ export function AppShell() {
     return () => {
       window.removeEventListener('scroll', handleScroll);
     };
+  }, []);
+
+  const handleExpandNav = useCallback(() => {
+    ignoreCollapseUntilRef.current = Date.now() + 350;
+    if (typeof window !== 'undefined') {
+      lastScrollYRef.current = Math.max(0, window.scrollY);
+    }
+    setNavCollapsed(false);
   }, []);
 
   const openQuickAdd = useCallback((options?: OpenQuickAddOptions) => {
@@ -121,7 +157,7 @@ export function AppShell() {
     <QuickAddContext.Provider value={quickAddValue}>
       <div className="min-h-dvh bg-bg text-fg md:flex">
         {/* Sidebar Desktop / Tablet */}
-        <aside className="hidden md:sticky md:top-0 md:flex md:h-dvh md:w-64 md:shrink-0 md:flex-col md:border-r md:border-border md:bg-surface md:px-4 md:py-5">
+        <aside className="hidden md:sticky md:top-0 md:flex md:h-dvh md:w-64 md:shrink-0 md:flex-col md:border-r md:border-border md:bg-surface/92 md:px-4 md:py-5 md:backdrop-blur-md">
           <div className="flex items-center gap-2.5 px-2">
             <BrandMark />
             <div className="min-w-0">
@@ -183,15 +219,43 @@ export function AppShell() {
         </aside>
 
         {/* Main Column */}
-        <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
-          {/* Mobile Header */}
-          <header className="pt-safe sticky top-0 z-30 border-b border-border bg-bg/92 backdrop-blur-sm md:hidden">
-            <div className="flex h-14 items-center justify-between px-4">
-              <div className="flex items-center gap-2.5">
-                <BrandMark className="h-7 w-7 rounded-[8px]" />
-                <span className="text-base font-bold tracking-tight text-fg">Folga</span>
-              </div>
-              <ThemeToggle compact className="w-28" />
+        <div className="flex min-h-dvh min-w-0 flex-1 flex-col pt-[calc(env(safe-area-inset-top,0px)+4.5rem)] md:pt-0">
+          {/* Mobile Floating Liquid Glass Header */}
+          <header className="pointer-events-none fixed inset-x-0 top-0 z-30 md:hidden">
+            <div
+              aria-hidden="true"
+              className="liquid-edge-top absolute inset-x-0 top-0 h-[calc(env(safe-area-inset-top,0px)+5.25rem)]"
+            />
+            <div className="relative flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-2">
+              <Link
+                to="/"
+                aria-label="Folga — Visão Geral"
+                className="liquid-glass folga-motion pointer-events-auto inline-flex h-11 items-center gap-2 rounded-full pl-2 pr-4 transition-transform duration-200 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-brand"
+              >
+                <BrandMark className="h-7 w-7 rounded-full" />
+                <span className="text-[15px] font-bold tracking-tight text-fg">Folga</span>
+              </Link>
+
+              <button
+                type="button"
+                aria-label={isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+                aria-pressed={isDark}
+                onClick={() => setTheme(isDark ? 'light' : 'dark')}
+                className="liquid-glass folga-motion pointer-events-auto relative inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-fg transition-transform duration-200 active:scale-95 focus-visible:outline-2 focus-visible:outline-brand"
+              >
+                <Sun
+                  className={cn(
+                    'folga-motion absolute h-[18px] w-[18px] transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]',
+                    isDark ? 'scale-50 -rotate-90 opacity-0' : 'scale-100 rotate-0 opacity-100',
+                  )}
+                />
+                <Moon
+                  className={cn(
+                    'folga-motion absolute h-[18px] w-[18px] transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]',
+                    isDark ? 'scale-100 rotate-0 opacity-100' : 'scale-50 rotate-90 opacity-0',
+                  )}
+                />
+              </button>
             </div>
           </header>
 
@@ -208,81 +272,94 @@ export function AppShell() {
             </div>
           ) : null}
 
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] md:px-8 md:py-8 md:pb-8">
+          <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-2 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] md:px-8 md:py-8 md:pb-8">
             <Outlet />
           </main>
         </div>
 
-        {/* Mobile Floating Bento Navigation */}
+        {/* Mobile Bottom Edge Scrim */}
+        <div
+          aria-hidden="true"
+          className="liquid-edge-bottom pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[calc(env(safe-area-inset-bottom,0px)+6.25rem)] md:hidden"
+        />
+
+        {/* Mobile Floating Liquid Glass Navigation */}
         <div className="pointer-events-none fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom,0px)+12px)] z-40 md:hidden">
-          <div className="mx-auto flex max-w-md items-center justify-between gap-2.5">
+          <div className="mx-auto flex max-w-md items-center justify-between gap-3">
             <nav
               aria-label="Navegação principal mobile"
               className={cn(
-                'pointer-events-auto flex min-w-0 items-center gap-1 rounded-full border border-border bg-surface/85 backdrop-blur-md shadow-[0_8px_28px_-6px_rgba(16,26,16,0.14)] dark:shadow-[0_10px_30px_-6px_rgba(0,0,0,0.55)] transition-all duration-200 ease-out',
-                navCompact ? 'translate-y-1 p-1 opacity-95' : 'translate-y-0 p-1.5 opacity-100',
+                'liquid-glass folga-motion pointer-events-auto relative flex h-14 min-w-14 items-center overflow-hidden rounded-full transition-[max-width,padding] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]',
+                navCollapsed ? 'max-w-14 px-0' : 'max-w-[290px] px-1.5',
               )}
             >
-              {NAV_ITEMS.map(({ to, label, shortLabel, Icon, end }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  end={end}
-                  aria-label={shortLabel}
-                  title={label}
-                  className={({ isActive }) =>
-                    cn(
-                      'inline-flex shrink-0 items-center justify-center rounded-full border transition-all duration-200 ease-out focus-visible:outline-2 focus-visible:outline-brand',
-                      isActive
-                        ? cn(
-                            'border-transparent bg-[#163300] text-white dark:border-border dark:bg-surface-subtle dark:text-lime',
-                            navCompact
-                              ? 'h-9 w-10 gap-0 px-0'
-                              : 'h-11 gap-1.5 px-3.5 text-xs font-semibold whitespace-nowrap',
-                          )
-                        : cn(
-                            'border-transparent text-fg-muted hover:text-fg',
-                            navCompact ? 'h-9 w-9' : 'h-11 w-10',
-                          ),
-                    )
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      <Icon
-                        className={cn(
-                          'shrink-0 transition-all duration-200',
-                          isActive
-                            ? 'h-[18px] w-[18px] stroke-[2.2] text-lime'
-                            : 'h-5 w-5 stroke-[1.8]',
-                        )}
-                      />
-                      {isActive ? (
-                        <span
+              <div
+                aria-hidden={navCollapsed}
+                className={cn(
+                  'folga-motion flex items-center gap-0.5 transition-[opacity,transform] duration-250 ease-[cubic-bezier(0.32,0.72,0,1)] sm:gap-1',
+                  navCollapsed ? 'pointer-events-none scale-90 opacity-0' : 'scale-100 opacity-100',
+                )}
+              >
+                {NAV_ITEMS.map(({ to, label, shortLabel, Icon, end }) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    end={end}
+                    tabIndex={navCollapsed ? -1 : 0}
+                    aria-label={shortLabel}
+                    title={label}
+                    className={({ isActive }) =>
+                      cn(
+                        'folga-motion inline-flex shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color,color,transform] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] focus-visible:outline-2 focus-visible:outline-brand',
+                        isActive
+                          ? 'liquid-glass-active h-11 gap-1.5 px-3 text-xs font-semibold whitespace-nowrap'
+                          : 'h-11 w-9.5 border-transparent text-fg-muted hover:text-fg sm:w-10',
+                      )
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <Icon
                           className={cn(
-                            'overflow-hidden whitespace-nowrap leading-none transition-all duration-200 ease-out',
-                            navCompact ? 'max-w-0 opacity-0' : 'max-w-[104px] opacity-100',
+                            'shrink-0',
+                            isActive
+                              ? 'h-[18px] w-[18px] stroke-[2.2] text-[#9FE870]'
+                              : 'h-5 w-5 stroke-[1.8]',
                           )}
-                        >
-                          {shortLabel}
-                        </span>
-                      ) : null}
-                    </>
-                  )}
-                </NavLink>
-              ))}
+                        />
+                        {isActive ? (
+                          <span className="leading-none whitespace-nowrap">{shortLabel}</span>
+                        ) : null}
+                      </>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                aria-label={`Expandir menu (${activeNavItem.shortLabel})`}
+                aria-expanded={!navCollapsed}
+                tabIndex={navCollapsed ? 0 : -1}
+                onClick={handleExpandNav}
+                className={cn(
+                  'folga-motion absolute inset-0 inline-flex h-14 w-14 cursor-pointer items-center justify-center rounded-full transition-[opacity,transform] duration-250 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-95 focus-visible:outline-2 focus-visible:outline-brand',
+                  navCollapsed
+                    ? 'pointer-events-auto scale-100 opacity-100'
+                    : 'pointer-events-none scale-75 opacity-0',
+                )}
+              >
+                <ActiveNavIcon className="h-5 w-5 stroke-[2.2] text-[#163300] dark:text-[#9FE870]" />
+              </button>
             </nav>
 
             <button
               type="button"
               aria-label="Novo lançamento"
               onClick={() => openQuickAdd()}
-              className={cn(
-                'pointer-events-auto inline-flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center rounded-2xl bg-[#9FE870] text-[#163300] shadow-[0_8px_24px_-4px_rgba(22,51,0,0.28)] dark:shadow-[0_10px_28px_-4px_rgba(0,0,0,0.55)] transition-transform duration-200 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
-                navCompact && 'scale-95',
-              )}
+              className="liquid-glass-accent folga-motion pointer-events-auto inline-flex h-14 w-14 shrink-0 cursor-pointer items-center justify-center rounded-full transition-transform duration-200 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             >
-              <Plus className="h-6 w-6 stroke-[2.5]" />
+              <Plus className="h-6 w-6 stroke-[2.5] text-[#163300]" />
             </button>
           </div>
         </div>

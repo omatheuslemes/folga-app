@@ -19,8 +19,8 @@ Aplicação em produção: **[https://folgaone.vercel.app](https://folgaone.verc
 
 ### Quero entender ou evoluir o código
 - [Arquitetura e regras financeiras](./arquitetura.md) — PWA offline-first, fluxo React Query + IndexedDB + Supabase e diagrama Mermaid.
-- [Banco de dados e RLS](./banco-de-dados.md) — 11 tabelas, índices, triggers, seed automático, políticas RLS, `GRANT`s e diagrama ERD.
-- [API: RPCs do Supabase e Rotas SPA](./api.md) — contrato completo das 9 RPCs `SECURITY INVOKER` e das rotas do frontend.
+- [Banco de dados e RLS](./banco-de-dados.md) — 10 tabelas, índices, triggers, seed automático, políticas RLS, `GRANT`s e diagrama ERD.
+- [API: RPCs do Supabase e Rotas SPA](./api.md) — contrato completo das 6 RPCs `SECURITY INVOKER` e das rotas do frontend.
 - [Decisões de arquitetura (ADRs)](./decisoes.md) — o *porquê* por trás das escolhas técnicas do Folga.
 
 ### Quero contribuir ou acompanhar versões
@@ -36,9 +36,9 @@ Aplicação em produção: **[https://folgaone.vercel.app](https://folgaone.verc
 | Arquivo | Escopo |
 | --- | --- |
 | [`./arquitetura.md`](./arquitetura.md) | Camadas do PWA, cache offline, auth, tema, regras financeiras e diagrama de fluxo |
-| [`./instalacao.md`](./instalacao.md) | Setup local completo, scripts SQL (`001`–`003`), `GRANT`s e comandos `npm` / `npm.cmd` |
+| [`./instalacao.md`](./instalacao.md) | Setup local completo, scripts SQL (`001`–`004`), `GRANT`s e comandos `npm` / `npm.cmd` |
 | [`./banco-de-dados.md`](./banco-de-dados.md) | Modelo relacional, constraints, triggers, RLS, `GRANT`s e ERD em Mermaid |
-| [`./api.md`](./api.md) | Rotas SPA e referência detalhada das 9 RPCs do Supabase com exemplos |
+| [`./api.md`](./api.md) | Rotas SPA e referência detalhada das 6 RPCs do Supabase com exemplos |
 | [`./deploy.md`](./deploy.md) | Deploy na Vercel, configuração do Supabase Auth e instalação como app |
 | [`./decisoes.md`](./decisoes.md) | ADRs concisos (centavos inteiros, datas locais, sem dupla contagem, offline-first) |
 | [`./faq.md`](./faq.md) | Respostas diretas às dúvidas mais comuns |

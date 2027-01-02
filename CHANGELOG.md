@@ -4,13 +4,20 @@ Todas as alterações relevantes do **Folga** são documentadas neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto adota [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
-## [Unreleased]
+## [1.1.0]
 
-### Documentação
-- Reescrito [`README.md`](./README.md) com 15 seções enxutas, badges gratuitos, árvore real de pastas e links relativos.
-- Criada a documentação completa em [`docs/`](./docs/index.md): arquitetura (Mermaid), instalação, banco de dados (ERD + RLS + bloco SQL complementar de `GRANT`), API (9 RPCs do Supabase + rotas SPA), deploy na Vercel/PWA, ADRs, FAQ, solução de problemas e especificação de assets.
-- Adicionados [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md), [`LICENSE`](./LICENSE) (MIT), [`CHANGELOG.md`](./CHANGELOG.md) e templates em [`.github/`](./.github/).
-- Comentado [`.env.example`](./.env.example) com instruções seguras de configuração.
+### Removido
+- **Módulo de Contas Fixas / Recorrências:** removido completamente do banco via nova migration incremental `supabase/004_remove_recurring.sql` (drop das RPCs `ensure_month_entries`, `update_recurring_rule_scope` e `stop_recurring_rule`, das colunas `transactions.recurring_rule_id` e `transactions.is_override`, do índice parcial `uq_transactions_recurring_month` e da tabela `public.recurring_rules`). As policies RLS `transactions_insert` e `transactions_update` foram explicitamente recriadas limpas na migration `004`. O schema ativo passa a ter **10 tabelas** e **6 RPCs**.
+- **Frontend sem recorrências:** removidos `RecurringRulesSection.tsx`, `RecurringSettingsPage.tsx`, hooks e chaves de query de recorrências, a chamada a `ensure_month_entries` em `useMonthStatement` (leitura mensal 100% passiva), badges `"Fixa"` / `"Ajustada"` e UI de escopo em `EditTransactionSheet`.
+
+### Alterado
+- **Navegação e rota `/ajustes`:** a 4ª aba do menu desktop/mobile foi renomeada de **"Fixas"** para **"Ajustes"** (`SettingsPage.tsx`, ícone `SlidersHorizontal`), mantendo apenas **Categorias** (padrão) e **Preferências**. A rota `/fixas` redireciona automaticamente para `/ajustes`.
+- **Exclusão por swipe liberada:** todas as linhas de `transactions` no Extrato agora suportam `SwipeableRow` e botão de exclusão no desktop (faturas de cartão, parcelas de financiamento e amortizações continuam sem swipe).
+- **Documentação atualizada:** `README.md`, `docs/` e `CHANGELOG.md` atualizados para refletir **10 tabelas**, **6 RPCs**, rota `/ajustes`, 4 migrations (`001`→`004`) e ADR-04 marcada como superada.
+
+### Adicionado
+- **Drill-down e filtro de categorias:** detalhamento por categoria na Visão Geral (`CategoryDetailSheet`) com reconciliação em centavos nas 4 fontes de despesa.
+- **Edição de financiamentos:** modal `EditLoanSheet` para atualização de dados do contrato.
 
 ## [0.1.0]
 

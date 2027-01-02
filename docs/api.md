@@ -2,7 +2,7 @@
 
 O Folga **não possui backend REST próprio**. Toda comunicação com o banco é feita diretamente pelo `@supabase/supabase-js` usando:
 - **PostgREST** (CRUD simples em tabelas sob RLS) — veja [Banco de dados e RLS](./banco-de-dados.md);
-- **9 funções RPC PostgreSQL** para operações atômicas, cálculos no servidor e regras de negócio críticas.
+- **6 funções RPC PostgreSQL** para operações atômicas, cálculos no servidor e regras de negócio críticas.
 
 > [!NOTE]
 > Todos os exemplos abaixo usam **UUIDs, nomes e valores fictícios**. Todas as RPCs exigem usuário autenticado (`auth.uid() IS NOT NULL`), usam `SECURITY INVOKER` (respeitando RLS), têm `SET search_path = ''`, e possuem `REVOKE ALL FROM PUBLIC, anon` + `GRANT EXECUTE TO authenticated`.
@@ -19,38 +19,17 @@ Definidas em [`../src/App.tsx`](../src/App.tsx):
 | `/` | Protegida | `OverviewPage` | Visão Geral (saldo atual, previsão do mês, pendências e categorias). |
 | `/extrato` | Protegida | `StatementPage` | Extrato mensal unificado com filtros e baixa rápida. |
 | `/cartoes` | Protegida | `CardsLoansPage` | Aba padrão: `cartoes`. Aceita `?tab=financiamentos`. |
-| `/fixas` | Protegida | `RecurringSettingsPage` | Aba padrão: `fixas`. Aceita `?tab=categorias` e `?tab=preferencias`. |
+| `/ajustes` | Protegida | `SettingsPage` | Aba padrão: `categorias`. Aceita `?tab=preferencias`. |
+| `/fixas` | Protegida | `Navigate` | Redireciona para `/ajustes` (compatibilidade com links antigos). |
 | `*` | Fallback | `Navigate` | Redireciona qualquer caminho desconhecido para `/`. |
 
 Se `VITE_SUPABASE_URL` ou `VITE_SUPABASE_ANON_KEY` não estiverem configuradas corretamente, todas as rotas são substituídas pela tela `EnvSetupScreen`.
 
 ---
 
-## Contrato das 9 RPCs do Supabase
+## Contrato das 6 RPCs do Supabase
 
-### 1. `ensure_month_entries`
-*Origem:* `supabase/001_initial_schema.sql`
-
-Materializa contas fixas e receitas recorrentes ativas para o mês informado.
-
-| Parâmetro | Tipo SQL | Obrigatório | Descrição |
-| --- | --- | --- | --- |
-| `p_month` | `date` | Sim | Qualquer data do mês desejado (truncada para o dia `01`). |
-
-- **Retorno:** `integer` — quantidade de novas linhas inseridas em `transactions`.
-- **Regras:** ignora regras inativas, antes de `start_month` ou após `end_month`; faz *clamp* de `due_day` para o último dia do mês (ex.: dia 31 em fevereiro → 28/29).
-- **Idempotência:** garantida por `ON CONFLICT (recurring_rule_id, competence_month) WHERE recurring_rule_id IS NOT NULL DO NOTHING`.
-
-```ts
-const { data, error } = await supabase.rpc('ensure_month_entries', {
-  p_month: '2026-12-01',
-});
-// data: 3  (3 novas recorrências materializadas neste mês)
-```
-
----
-
-### 2. `create_card_purchase`
+### 1. `create_card_purchase`
 *Origem:* `supabase/001_initial_schema.sql`
 
 Cria uma compra no cartão (`card_purchases`) e suas parcelas `1/N..N/N` (`card_installments`) em uma única transação.
@@ -90,7 +69,7 @@ const { data, error } = await supabase.rpc('create_card_purchase', {
 
 ---
 
-### 3. `get_cash_balance`
+### 2. `get_cash_balance`
 *Origem:* `supabase/002_loans_and_balance_rpcs.sql`
 
 Calcula o saldo acumulado real diretamente no PostgreSQL, evitando truncamento no limite de 1.000 linhas do PostgREST.
@@ -108,7 +87,7 @@ const { data, error } = await supabase.rpc('get_cash_balance');
 
 ---
 
-### 4. `create_loan`
+### 3. `create_loan`
 *Origem:* `supabase/002_loans_and_balance_rpcs.sql`
 
 Cria um financiamento (`loans`) e todas as suas parcelas (`loan_installments`).
@@ -145,7 +124,7 @@ const { data, error } = await supabase.rpc('create_loan', {
 
 ---
 
-### 5. `toggle_loan_installment`
+### 4. `toggle_loan_installment`
 *Origem:* `supabase/002_loans_and_balance_rpcs.sql`
 
 Dá baixa ou reabre uma parcela de financiamento e sincroniza automaticamente `loans.status`.
@@ -172,7 +151,7 @@ const { data, error } = await supabase.rpc('toggle_loan_installment', {
 
 ---
 
-### 6. `apply_loan_amortization`
+### 5. `apply_loan_amortization`
 *Origem:* `supabase/002_loans_and_balance_rpcs.sql`
 
 Registra uma amortização extra em `loan_extra_payments` e aplica o efeito nas parcelas pendentes.
@@ -207,7 +186,7 @@ const { data, error } = await supabase.rpc('apply_loan_amortization', {
 
 ---
 
-### 7. `update_card_purchase_details`
+### 6. `update_card_purchase_details`
 *Origem:* `supabase/002_loans_and_balance_rpcs.sql`
 
 Atualiza descrição e categoria de uma compra no cartão mantendo `card_installments.category_id` sincronizado em todas as parcelas.
@@ -225,67 +204,6 @@ const { error } = await supabase.rpc('update_card_purchase_details', {
   p_purchase_id: '00000000-0000-4000-8000-000000000099',
   p_description: 'Monitor ultrawide exemplo',
   p_category_id: '00000000-0000-4000-8000-000000000020',
-});
-```
-
----
-
-### 8. `update_recurring_rule_scope`
-*Origem:* `supabase/003_recurring_rpcs.sql`
-
-Edita uma conta fixa/receita recorrente preservando o histórico pago.
-
-| Parâmetro | Tipo SQL | Obrigatório | Default | Descrição |
-| --- | --- | --- | --- | --- |
-| `p_rule_id` | `uuid` | Sim | — | ID da regra em `recurring_rules`. |
-| `p_effective_month` | `date` | Sim | — | Mês a partir do qual a edição vale (truncado para dia `01`). |
-| `p_scope` | `text` | Sim | — | `'this_month'` ou `'this_and_future'`. |
-| `p_title` | `text` | Sim | — | Novo título (1–80 chars). |
-| `p_category_id` | `uuid` | Sim (aceita `null`) | — | Categoria pertencente ao usuário. |
-| `p_amount_cents` | `bigint` | Sim | — | Novo valor (`> 0`). |
-| `p_due_day` | `smallint` | Não | `NULL` | Dia de vencimento (`1`–`31`). |
-| `p_notes` | `text` | Não | `NULL` | Observações (≤300 chars). |
-
-- **Retorno:** `uuid` — ID da regra resultante (a mesma ou a nova criada no *split*).
-- **Comportamento:**
-  - `'this_month'`: atualiza/cria apenas a transação de `p_effective_month` com `is_override = true` (não altera `occurred_on` se já estiver paga).
-  - `'this_and_future'`: se `p_effective_month <= start_month`, atualiza a regra atual e suas transações pendentes; caso contrário, realiza **split atômico** (fecha a antiga em `p_effective_month - 1 mês`, cria nova regra a partir de `p_effective_month`, move linhas já pagas sem alterar valores/datas para evitar duplicidade em `ensure_month_entries` e atualiza as pendentes).
-
-```ts
-const { data, error } = await supabase.rpc('update_recurring_rule_scope', {
-  p_rule_id: '00000000-0000-4000-8000-000000000400',
-  p_effective_month: '2026-12-01',
-  p_scope: 'this_and_future',
-  p_title: 'Internet fibra exemplo',
-  p_category_id: '00000000-0000-4000-8000-000000000022',
-  p_amount_cents: 12990,
-  p_due_day: 10,
-  p_notes: 'Reajuste anual',
-});
-// data: '00000000-0000-4000-8000-000000000401' (nova regra após split)
-```
-
----
-
-### 9. `stop_recurring_rule`
-*Origem:* `supabase/003_recurring_rpcs.sql`
-
-Encerra ou pausa uma regra recorrente a partir de um mês, mantendo intacto o histórico pago.
-
-| Parâmetro | Tipo SQL | Obrigatório | Default | Descrição |
-| --- | --- | --- | --- | --- |
-| `p_rule_id` | `uuid` | Sim | — | ID da regra em `recurring_rules`. |
-| `p_effective_month` | `date` | Sim | — | Mês inicial do encerramento (truncado para dia `01`). |
-| `p_delete_future_pending` | `boolean` | Não | `true` | Remove linhas pendentes com `competence_month >= p_effective_month`. |
-
-- **Retorno:** `void` (`null` no cliente JS).
-- **Regras:** se `p_effective_month <= start_month`, define `is_active = false`; caso contrário, define `end_month = p_effective_month - 1 mês`.
-
-```ts
-const { error } = await supabase.rpc('stop_recurring_rule', {
-  p_rule_id: '00000000-0000-4000-8000-000000000401',
-  p_effective_month: '2027-01-01',
-  p_delete_future_pending: true,
 });
 ```
 

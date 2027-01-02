@@ -21,13 +21,11 @@ function makeTx(overrides: Partial<TransactionRow> & Pick<TransactionRow, 'id' |
     user_id: 'u1',
     kind: 'expense',
     category_id: null,
-    recurring_rule_id: null,
     amount_cents: 10000,
     competence_month: '2026-12-01',
     occurred_on: '2026-12-10',
     status: 'pending',
     paid_on: null,
-    is_override: false,
     notes: null,
     created_at: '2026-12-01T00:00:00Z',
     updated_at: '2026-12-01T00:00:00Z',
@@ -50,7 +48,6 @@ describe('buildOverdueSummary', () => {
           competence_month: '2026-11-01',
           occurred_on: '2026-11-15',
           category_id: 'cat-moradia',
-          recurring_rule_id: 'rule-1',
         }),
         makeTx({
           id: 'tx-dec-income',
@@ -121,7 +118,6 @@ describe('buildOverdueSummary', () => {
     expect(first?.kind).toBe('transaction');
     if (first?.kind === 'transaction') {
       expect(first.id).toBe('tx-nov');
-      expect(first.isRecurring).toBe(true);
       expect(first.category?.name).toBe('Moradia');
     }
 

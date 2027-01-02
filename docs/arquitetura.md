@@ -1,6 +1,6 @@
 # Arquitetura e Regras Financeiras
 
-O Folga adota uma arquitetura **JAMstack / BaaS enxuta**: não há servidor backend REST próprio. O navegador executa um **PWA React 19** que lê e grava diretamente no **PostgreSQL do Supabase** via `@supabase/supabase-js` (PostgREST protegido por Row Level Security + 9 funções RPC atômicas `SECURITY INVOKER`).
+O Folga adota uma arquitetura **JAMstack / BaaS enxuta**: não há servidor backend REST próprio. O navegador executa um **PWA React 19** que lê e grava diretamente no **PostgreSQL do Supabase** via `@supabase/supabase-js` (PostgREST protegido por Row Level Security + 6 funções RPC atômicas `SECURITY INVOKER`).
 
 ---
 
@@ -9,7 +9,7 @@ O Folga adota uma arquitetura **JAMstack / BaaS enxuta**: não há servidor back
 ```mermaid
 flowchart TB
     subgraph Device["Dispositivo do usuário (PWA)"]
-        UI["Páginas e componentes React 19\n(Overview, Statement, CardsLoans, RecurringSettings)"]
+        UI["Páginas e componentes React 19\n(Overview, Statement, CardsLoans, Settings)"]
         Hooks["Hooks de dados\n(src/hooks/useFinanceData.ts)"]
         Pure["Regras financeiras puras\n(balances, dates, money, overview, loans, csv)"]
         RQ["TanStack Query v5\n(networkMode: offlineFirst)"]
@@ -21,8 +21,8 @@ flowchart TB
     subgraph Cloud["Supabase (BaaS gratuito)"]
         Auth["Supabase Auth\n(e-mail e senha)"]
         PG["PostgREST API\n(CRUD sob RLS)"]
-        RPC["9 RPCs PostgreSQL\n(SECURITY INVOKER)"]
-        DB[("PostgreSQL 15+\n11 tabelas + RLS estrito")]
+        RPC["6 RPCs PostgreSQL\n(SECURITY INVOKER)"]
+        DB[("PostgreSQL 15+\n10 tabelas + RLS estrito")]
     end
 
     UI --> Hooks
@@ -53,7 +53,7 @@ Configurada em [`vite.config.ts`](../vite.config.ts) e [`src/lib/query-client.ts
 - **Service Worker (`vite-plugin-pwa`):**
   - `registerType: 'autoUpdate'` atualiza o app em segundo plano.
   - Pré-cache de assets estáticos (`**/*.{js,css,html,svg,png,ico,woff2}`).
-  - `navigateFallback: '/index.html'` garante que rotas SPA (`/extrato`, `/cartoes`, `/fixas`) abram mesmo sem rede.
+  - `navigateFallback: '/index.html'` garante que rotas SPA (`/extrato`, `/cartoes`, `/ajustes`) abram mesmo sem rede.
   - Manifesto PT-BR com `display: 'standalone'`, `theme_color: '#163300'` (modo escuro `#0D110E`) e `background_color: '#F4F6F4'`.
 - **Cache de dados (TanStack Query + IndexedDB):**
   - Queries usam `networkMode: 'offlineFirst'`, `staleTime: 5 min` e `gcTime` / `PERSIST_MAX_AGE` de **24 horas**.
@@ -64,7 +64,7 @@ Configurada em [`vite.config.ts`](../vite.config.ts) e [`src/lib/query-client.ts
   - O `AppShell` exibe um aviso discreto no topo enquanto o aparelho estiver offline.
 
 > [!NOTE]
-> A materialização automática de contas fixas (`ensure_month_entries`) é executada em `useMonthStatement` somente quando online, com fallback silencioso se houver falha transitória de rede.
+> A leitura do extrato mensal (`useMonthStatement`) é 100% passiva: não executa nenhuma mutação nem RPC de materialização ao abrir o mês, garantindo resposta rápida e previsível.
 
 ### 3. Autenticação e tema
 - **`AuthProvider` ([`src/providers/AuthProvider.tsx`](../src/providers/AuthProvider.tsx)):** gerencia sessão Supabase (`persistSession: true`, `autoRefreshToken: true`, `detectSessionInUrl: true`), traduz mensagens de erro para PT-BR (incluindo `signup is disabled`) e limpa `queryClient.clear()` ao sair.
@@ -103,7 +103,7 @@ A lógica financeira pura fica isolada em [`src/lib/`](../src/lib/) (coberta por
 - No CSV ([`src/lib/csv.ts`](../src/lib/csv.ts)), linhas de pagamento de fatura recebem explicitamente `Entra nos gastos? = "Não (evita dupla contagem)"`.
 
 ### 4. Saldo atual no servidor e projeção honesta
-- O saldo acumulado real é calculado pela RPC [`get_cash_balance()`](./api.md#3-get_cash_balance) diretamente no PostgreSQL, eliminando o risco de truncamento no limite padrão de 1.000 linhas do PostgREST.
+- O saldo acumulado real é calculado pela RPC [`get_cash_balance()`](./api.md#2-get_cash_balance) diretamente no PostgreSQL, eliminando o risco de truncamento no limite padrão de 1.000 linhas do PostgREST.
 - Fórmula: `opening_balance_cents + entradas pagas - saídas pagas - faturas pagas - parcelas de financiamento pagas (origin = 'app') - amortizações extras`, considerando somente registros com data `>= balance_start_date`.
 - Em `computeProjectedMonthMetrics`:
   - **No mês atual:** exibe `Saldo previsto` (`saldo atual + entradas pendentes - saídas pendentes`).

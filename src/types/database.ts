@@ -20,8 +20,6 @@ export type LoanInstallmentOrigin = 'preexisting' | 'app';
 
 export type LoanExtraPaymentStrategy = 'reduce_term' | 'reduce_amount';
 
-export type RecurringEditScope = 'this_month' | 'this_and_future';
-
 export type Json =
   | string
   | number
@@ -135,62 +133,6 @@ export interface Database {
         };
         Relationships: [];
       };
-      recurring_rules: {
-        Row: {
-          id: string;
-          user_id: string;
-          kind: TransactionKind;
-          title: string;
-          category_id: string | null;
-          amount_cents: number;
-          due_day: number | null;
-          start_month: string;
-          end_month: string | null;
-          is_active: boolean;
-          notes: string | null;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          id?: string;
-          user_id: string;
-          kind: TransactionKind;
-          title: string;
-          category_id?: string | null;
-          amount_cents: number;
-          due_day?: number | null;
-          start_month: string;
-          end_month?: string | null;
-          is_active?: boolean;
-          notes?: string | null;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          id?: string;
-          user_id?: string;
-          kind?: TransactionKind;
-          title?: string;
-          category_id?: string | null;
-          amount_cents?: number;
-          due_day?: number | null;
-          start_month?: string;
-          end_month?: string | null;
-          is_active?: boolean;
-          notes?: string | null;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Relationships: [
-          {
-            foreignKeyName: 'recurring_rules_category_id_fkey';
-            columns: ['category_id'];
-            isOneToOne: false;
-            referencedRelation: 'categories';
-            referencedColumns: ['id'];
-          },
-        ];
-      };
       transactions: {
         Row: {
           id: string;
@@ -198,13 +140,11 @@ export interface Database {
           kind: TransactionKind;
           title: string;
           category_id: string | null;
-          recurring_rule_id: string | null;
           amount_cents: number;
           competence_month: string;
           occurred_on: string;
           status: TransactionStatus;
           paid_on: string | null;
-          is_override: boolean;
           notes: string | null;
           created_at: string;
           updated_at: string;
@@ -215,13 +155,11 @@ export interface Database {
           kind: TransactionKind;
           title: string;
           category_id?: string | null;
-          recurring_rule_id?: string | null;
           amount_cents: number;
           competence_month: string;
           occurred_on: string;
           status?: TransactionStatus;
           paid_on?: string | null;
-          is_override?: boolean;
           notes?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -232,13 +170,11 @@ export interface Database {
           kind?: TransactionKind;
           title?: string;
           category_id?: string | null;
-          recurring_rule_id?: string | null;
           amount_cents?: number;
           competence_month?: string;
           occurred_on?: string;
           status?: TransactionStatus;
           paid_on?: string | null;
-          is_override?: boolean;
           notes?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -249,13 +185,6 @@ export interface Database {
             columns: ['category_id'];
             isOneToOne: false;
             referencedRelation: 'categories';
-            referencedColumns: ['id'];
-          },
-          {
-            foreignKeyName: 'transactions_recurring_rule_id_fkey';
-            columns: ['recurring_rule_id'];
-            isOneToOne: false;
-            referencedRelation: 'recurring_rules';
             referencedColumns: ['id'];
           },
         ];
@@ -596,12 +525,6 @@ export interface Database {
     };
     Views: Record<string, never>;
     Functions: {
-      ensure_month_entries: {
-        Args: {
-          p_month: string;
-        };
-        Returns: number;
-      };
       create_card_purchase: {
         Args: {
           p_card_id: string;
@@ -662,27 +585,6 @@ export interface Database {
           p_purchase_id: string;
           p_description: string;
           p_category_id: string | null;
-        };
-        Returns: undefined;
-      };
-      update_recurring_rule_scope: {
-        Args: {
-          p_rule_id: string;
-          p_effective_month: string;
-          p_scope: RecurringEditScope;
-          p_title: string;
-          p_category_id: string | null;
-          p_amount_cents: number;
-          p_due_day?: number | null;
-          p_notes?: string | null;
-        };
-        Returns: string;
-      };
-      stop_recurring_rule: {
-        Args: {
-          p_rule_id: string;
-          p_effective_month: string;
-          p_delete_future_pending?: boolean;
         };
         Returns: undefined;
       };

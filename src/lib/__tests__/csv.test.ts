@@ -50,7 +50,7 @@ describe('buildFolgaCsv', () => {
       {
         date: '2026-12-05',
         competence: '2026-12-01',
-        origin: 'Conta fixa',
+        origin: 'Lançamento',
         type: 'Entrada',
         description: 'Salário',
         categoryOrCard: 'Salário',
@@ -110,7 +110,7 @@ describe('buildFolgaCsv', () => {
       'Data;Competência;Origem;Tipo;Descrição;Categoria/Cartão;Parcela;Status;Valor (R$);Entra nos gastos?;Observações',
     );
     expect(lines[1]).toBe(
-      '05/12/2026;12/2026;Conta fixa;Entrada;Salário;Salário;;Recebido;5000,00;Receita;Folha mensal',
+      '05/12/2026;12/2026;Lançamento;Entrada;Salário;Salário;;Recebido;5000,00;Receita;Folha mensal',
     );
     expect(lines[2]).toContain('"Notebook ""Pro""; Loja X"');
     expect(lines[2]).toContain(';03/12;Lançado na fatura;450,99;Sim;"Linha 1\nLinha 2"');

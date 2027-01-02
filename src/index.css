@@ -168,6 +168,126 @@
   -webkit-overflow-scrolling: touch;
 }
 
+.liquid-glass {
+  background: rgba(255, 255, 255, 0.68);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  backdrop-filter: blur(22px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0.5px rgba(22, 51, 0, 0.06),
+    0 10px 30px -10px rgba(22, 51, 0, 0.18),
+    0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.dark .liquid-glass {
+  background: rgba(22, 29, 24, 0.66);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  backdrop-filter: blur(22px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0.5px rgba(0, 0, 0, 0.35),
+    0 12px 32px -8px rgba(0, 0, 0, 0.55);
+}
+
+.liquid-glass-active {
+  background: rgba(22, 51, 0, 0.88);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.26),
+    0 4px 12px -4px rgba(22, 51, 0, 0.35);
+  color: #FFFFFF;
+}
+
+.dark .liquid-glass-active {
+  background: rgba(159, 232, 112, 0.18);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid rgba(159, 232, 112, 0.28);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0.5px rgba(0, 0, 0, 0.22);
+  color: #9FE870;
+}
+
+.liquid-glass-accent {
+  background: rgba(159, 232, 112, 0.84);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  backdrop-filter: blur(18px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+    inset 0 -1px 0.5px rgba(22, 51, 0, 0.14),
+    0 10px 26px -8px rgba(22, 51, 0, 0.32),
+    0 2px 8px rgba(159, 232, 112, 0.25);
+  color: #163300;
+}
+
+.dark .liquid-glass-accent {
+  background: rgba(159, 232, 112, 0.88);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  backdrop-filter: blur(18px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.62),
+    inset 0 -1px 0.5px rgba(22, 51, 0, 0.24),
+    0 12px 28px -6px rgba(0, 0, 0, 0.55),
+    0 2px 12px -2px rgba(159, 232, 112, 0.28);
+  color: #163300;
+}
+
+.liquid-edge-top {
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--bg) 0%, transparent 100%);
+  background: linear-gradient(
+    to bottom,
+    var(--bg) 0%,
+    color-mix(in srgb, var(--bg) 82%, transparent) 46%,
+    transparent 100%
+  );
+}
+
+.liquid-edge-bottom {
+  pointer-events: none;
+  background: linear-gradient(to top, var(--bg) 0%, transparent 100%);
+  background: linear-gradient(
+    to top,
+    var(--bg) 0%,
+    color-mix(in srgb, var(--bg) 84%, transparent) 48%,
+    transparent 100%
+  );
+}
+
+.folga-sheet-surface {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 -14px 40px -16px rgba(22, 51, 0, 0.2);
+}
+
+.dark .folga-sheet-surface {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 -18px 48px -14px rgba(0, 0, 0, 0.62);
+}
+
+@media (min-width: 768px) {
+  .folga-sheet-surface {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.6),
+      0 24px 64px -20px rgba(22, 51, 0, 0.24),
+      0 4px 16px rgba(0, 0, 0, 0.08);
+  }
+
+  .dark .folga-sheet-surface {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 28px 72px -18px rgba(0, 0, 0, 0.68);
+  }
+}
+
 @keyframes folga-overlay-in {
   from {
     opacity: 0;
@@ -177,38 +297,95 @@
   }
 }
 
-@keyframes folga-sheet-in {
+@keyframes folga-overlay-out {
   from {
-    opacity: 0;
-    transform: translateY(16px);
+    opacity: 1;
   }
   to {
-    opacity: 1;
-    transform: translateY(0);
+    opacity: 0;
+  }
+}
+
+@keyframes folga-sheet-in {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes folga-sheet-out {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 100%, 0);
   }
 }
 
 @keyframes folga-modal-in {
   from {
     opacity: 0;
-    transform: scale(0.97) translateY(6px);
+    transform: translate3d(0, 10px, 0) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes folga-modal-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.96);
   }
 }
 
 .folga-dialog-overlay[data-state="open"] {
-  animation: folga-overlay-in 160ms ease-out;
+  animation: folga-overlay-in 240ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+.folga-dialog-overlay[data-state="closed"] {
+  animation: folga-overlay-out 200ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  pointer-events: none;
 }
 
 .folga-dialog-content[data-state="open"] {
-  animation: folga-sheet-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: folga-sheet-in 340ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  will-change: transform;
+}
+
+.folga-dialog-content[data-state="closed"] {
+  animation: folga-sheet-out 260ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+  will-change: transform;
+  pointer-events: none;
 }
 
 @media (min-width: 768px) {
   .folga-dialog-content[data-state="open"] {
-    animation: folga-modal-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: folga-modal-in 240ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  .folga-dialog-content[data-state="closed"] {
+    animation: folga-modal-out 200ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+    will-change: transform, opacity;
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .folga-dialog-overlay,
+  .folga-dialog-content {
+    animation: none !important;
+  }
+
+  .folga-motion {
+    transition-duration: 0.01ms !important;
   }
 }

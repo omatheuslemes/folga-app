@@ -6,7 +6,7 @@ import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import { AuthPage } from '@/pages/AuthPage';
 import { CardsLoansPage } from '@/pages/CardsLoansPage';
 import { OverviewPage } from '@/pages/OverviewPage';
-import { RecurringSettingsPage } from '@/pages/RecurringSettingsPage';
+import { SettingsPage } from '@/pages/SettingsPage';
 import { StatementPage } from '@/pages/StatementPage';
 import { env } from '@/lib/env';
 import { useAuth } from '@/providers/AuthProvider';
@@ -47,7 +47,8 @@ export function App() {
               <Route path="/" element={<OverviewPage />} />
               <Route path="/extrato" element={<StatementPage />} />
               <Route path="/cartoes" element={<CardsLoansPage />} />
-              <Route path="/fixas" element={<RecurringSettingsPage />} />
+              <Route path="/ajustes" element={<SettingsPage />} />
+              <Route path="/fixas" element={<Navigate to="/ajustes" replace />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

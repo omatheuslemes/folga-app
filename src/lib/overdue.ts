@@ -27,7 +27,6 @@ export interface OverdueTransactionItem {
   competenceMonth: string;
   occurredOn: string;
   category: StatementCategoryRef | null;
-  isRecurring: boolean;
   raw: TransactionRow;
 }
 
@@ -195,7 +194,6 @@ export function buildOverdueSummary(input: BuildOverdueSummaryInput): OverdueSum
       competenceMonth: tx.competence_month,
       occurredOn: tx.occurred_on,
       category: tx.category_id ? (categoriesById.get(tx.category_id) ?? null) : null,
-      isRecurring: tx.recurring_rule_id !== null,
       raw: tx,
     });
 

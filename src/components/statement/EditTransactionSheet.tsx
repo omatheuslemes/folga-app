@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Loader2, Repeat2, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
   Dialog,
@@ -10,18 +10,16 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/Toast';
+import { useAnimatedDisclosureData } from '@/hooks/useAnimatedDisclosureData';
 import {
   useCategories,
   useDeleteTransaction,
-  useToggleTransactionPaid,
-  useUpdateRecurringRuleScope,
   useUpdateTransaction,
   type StatementTransaction,
 } from '@/hooks/useFinanceData';
 import { cn } from '@/lib/cn';
 import {
   currentMonthKey,
-  formatLongMonthLabel,
   formatMonthLabel,
   monthKeyFromDate,
   shiftMonth,
@@ -29,7 +27,7 @@ import {
 } from '@/lib/dates';
 import { getCategoryIcon } from '@/lib/icons';
 import { formatBRL, formatCentsForInput, parseBRLToCents } from '@/lib/money';
-import type { RecurringEditScope, TransactionStatus } from '@/types/database';
+import type { TransactionStatus } from '@/types/database';
 
 export interface EditTransactionSheetProps {
   transaction: StatementTransaction | null;
@@ -45,7 +43,6 @@ export interface EditTransactionInitialState {
   competenceMonth: string;
   status: TransactionStatus;
   notes: string;
-  editScope: RecurringEditScope;
 }
 
 function resolveSafeCompetenceMonth(
@@ -80,7 +77,6 @@ export function buildEditTransactionInitialState(
     competenceMonth: resolveSafeCompetenceMonth(transaction.competence_month, occurredOn),
     status: transaction.status === 'pending' ? 'pending' : 'paid',
     notes: transaction.notes ?? '',
-    editScope: 'this_month',
   };
 }
 
@@ -89,37 +85,38 @@ export function EditTransactionSheet({
   open,
   onOpenChange,
 }: EditTransactionSheetProps) {
-  if (!transaction) {
-    return null;
-  }
+  const {
+    data: activeTransaction,
+    isOpen,
+    sessionKey,
+  } = useAnimatedDisclosureData(transaction, open);
 
   return (
-    <EditTransactionForm
-      key={transaction.id}
-      transaction={transaction}
-      open={open}
-      onOpenChange={onOpenChange}
-    />
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      {activeTransaction ? (
+        <EditTransactionForm
+          key={`${activeTransaction.id}-${sessionKey}`}
+          transaction={activeTransaction}
+          onOpenChange={onOpenChange}
+        />
+      ) : null}
+    </Dialog>
   );
 }
 
 interface EditTransactionFormProps {
   transaction: StatementTransaction;
-  open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 function EditTransactionForm({
   transaction,
-  open,
   onOpenChange,
 }: EditTransactionFormProps) {
   const { showToast } = useToast();
   const { data: categories = [] } = useCategories(transaction.kind);
 
   const updateTransaction = useUpdateTransaction();
-  const updateRecurringScope = useUpdateRecurringRuleScope();
-  const toggleTransactionPaid = useToggleTransactionPaid();
   const deleteTransaction = useDeleteTransaction();
 
   const [initialState] = useState<EditTransactionInitialState>(() =>
@@ -133,26 +130,13 @@ function EditTransactionForm({
   const [competenceMonth, setCompetenceMonth] = useState(initialState.competenceMonth);
   const [status, setStatus] = useState<TransactionStatus>(initialState.status);
   const [notes, setNotes] = useState(initialState.notes);
-  const [editScope, setEditScope] = useState<RecurringEditScope>(initialState.editScope);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  const baseCompetenceMonth = initialState.competenceMonth;
-  const isRecurring = Boolean(transaction.recurring_rule_id);
   const parsedCents = parseBRLToCents(amountText);
-  const isSaving =
-    updateTransaction.isPending ||
-    updateRecurringScope.isPending ||
-    toggleTransactionPaid.isPending;
+  const isSaving = updateTransaction.isPending;
   const isBusy = isSaving || deleteTransaction.isPending;
   const positiveLabel = transaction.kind === 'income' ? 'Recebido' : 'Pago';
-
-  const extractDayFromISODate = (isoDate: string): number | null => {
-    const match = /^\d{4}-\d{2}-(\d{2})$/.exec(isoDate);
-    if (!match || !match[1]) return null;
-    const day = Number(match[1]);
-    return Number.isInteger(day) && day >= 1 && day <= 31 ? day : null;
-  };
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -177,50 +161,23 @@ function EditTransactionForm({
     const trimmedNotes = notes.trim() ? notes.trim() : null;
 
     try {
-      if (isRecurring && editScope === 'this_and_future' && transaction.recurring_rule_id) {
-        await updateRecurringScope.mutateAsync({
-          ruleId: transaction.recurring_rule_id,
-          effectiveMonth: baseCompetenceMonth,
-          scope: 'this_and_future',
-          title: trimmedTitle,
-          categoryId,
-          amountCents: parsedCents,
-          dueDay: extractDayFromISODate(occurredOn),
-          notes: trimmedNotes,
-        });
+      await updateTransaction.mutateAsync({
+        id: transaction.id,
+        title: trimmedTitle,
+        amountCents: parsedCents,
+        categoryId,
+        occurredOn,
+        competenceMonth,
+        status,
+        paidOn: status === 'paid' ? (transaction.paid_on ?? occurredOn) : null,
+        notes: trimmedNotes,
+      });
 
-        if (status !== transaction.status) {
-          await toggleTransactionPaid.mutateAsync({
-            id: transaction.id,
-            currentStatus: transaction.status,
-          });
-        }
-
-        showToast({
-          title: 'Conta fixa atualizada',
-          description: `${trimmedTitle} · A partir de ${formatMonthLabel(baseCompetenceMonth, 'short')}`,
-          variant: 'success',
-        });
-      } else {
-        await updateTransaction.mutateAsync({
-          id: transaction.id,
-          title: trimmedTitle,
-          amountCents: parsedCents,
-          categoryId,
-          occurredOn,
-          competenceMonth,
-          status,
-          paidOn: status === 'paid' ? (transaction.paid_on ?? occurredOn) : null,
-          notes: trimmedNotes,
-          isOverride: isRecurring ? true : undefined,
-        });
-
-        showToast({
-          title: isRecurring ? 'Ajustado só neste mês' : 'Lançamento atualizado',
-          description: `${trimmedTitle} · ${formatBRL(parsedCents)}`,
-          variant: 'success',
-        });
-      }
+      showToast({
+        title: 'Lançamento atualizado',
+        description: `${trimmedTitle} · ${formatBRL(parsedCents)}`,
+        variant: 'success',
+      });
       onOpenChange(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível salvar as alterações.');
@@ -243,8 +200,7 @@ function EditTransactionForm({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
+    <DialogContent
         aria-describedby="edit-tx-description"
         className="flex max-h-[90dvh] flex-col overflow-hidden overflow-x-hidden overscroll-none p-0 pt-3 pb-0 md:max-w-lg md:p-0 md:pb-0"
       >
@@ -266,51 +222,6 @@ function EditTransactionForm({
 
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y folga-sheet-scroll px-5 pb-4 md:px-6">
             <div className="flex min-w-0 max-w-full flex-col gap-4">
-              {isRecurring ? (
-                <div className="flex flex-col gap-2 rounded-2xl border border-border bg-surface-subtle/60 p-3">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
-                    <Repeat2 className="h-3.5 w-3.5 text-positive" />
-                    <span>Escopo da alteração (conta fixa)</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1 rounded-[10px] border border-border bg-bg p-1">
-                    <button
-                      type="button"
-                      aria-pressed={editScope === 'this_month'}
-                      onClick={() => setEditScope('this_month')}
-                      className={cn(
-                        'cursor-pointer rounded-[8px] border py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-brand',
-                        editScope === 'this_month'
-                          ? 'border-border bg-surface text-fg'
-                          : 'border-transparent text-fg-muted hover:text-fg',
-                      )}
-                    >
-                      Só este mês
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={editScope === 'this_and_future'}
-                      onClick={() => {
-                        setEditScope('this_and_future');
-                        setCompetenceMonth(baseCompetenceMonth);
-                      }}
-                      className={cn(
-                        'cursor-pointer rounded-[8px] border py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-brand',
-                        editScope === 'this_and_future'
-                          ? 'border-border bg-surface text-fg'
-                          : 'border-transparent text-fg-muted hover:text-fg',
-                      )}
-                    >
-                      Este e os próximos
-                    </button>
-                  </div>
-                  <p className="text-[11px] leading-relaxed text-fg-muted">
-                    {editScope === 'this_month'
-                      ? `Altera apenas ${formatLongMonthLabel(baseCompetenceMonth)} e marca o item como Ajustada.`
-                      : `Aplica em ${formatLongMonthLabel(baseCompetenceMonth)} e nos próximos meses ainda pendentes; lançamentos já pagos não são alterados.`}
-                  </p>
-                </div>
-              ) : null}
-
               <Input
                 label="Descrição"
                 maxLength={80}
@@ -347,18 +258,15 @@ function EditTransactionForm({
                 <div>
                   <p className="text-xs font-medium text-fg">Mês de competência</p>
                   <p className="text-[11px] text-fg-muted">
-                    {isRecurring && editScope === 'this_and_future'
-                      ? 'Fixado no mês inicial da alteração recorrente'
-                      : 'Onde este lançamento entra no extrato'}
+                    Onde este lançamento entra no extrato
                   </p>
                 </div>
                 <div className="inline-flex items-center gap-0.5 rounded-[8px] border border-border bg-surface p-0.5">
                   <button
                     type="button"
-                    disabled={isRecurring && editScope === 'this_and_future'}
                     aria-label="Mês anterior de competência"
                     onClick={() => setCompetenceMonth((current) => shiftMonth(current, -1))}
-                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] text-fg-muted hover:bg-surface-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] text-fg-muted hover:bg-surface-subtle hover:text-fg"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
                   </button>
@@ -367,10 +275,9 @@ function EditTransactionForm({
                   </span>
                   <button
                     type="button"
-                    disabled={isRecurring && editScope === 'this_and_future'}
                     aria-label="Próximo mês de competência"
                     onClick={() => setCompetenceMonth((current) => shiftMonth(current, 1))}
-                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] text-fg-muted hover:bg-surface-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] text-fg-muted hover:bg-surface-subtle hover:text-fg"
                   >
                     <ChevronRight className="h-3.5 w-3.5" />
                   </button>
@@ -408,11 +315,6 @@ function EditTransactionForm({
                     Pendente
                   </button>
                 </div>
-                {isRecurring && editScope === 'this_and_future' ? (
-                  <p className="text-[11px] text-fg-muted">
-                    A alteração de status vale apenas para este mês.
-                  </p>
-                ) : null}
               </div>
 
               {/* Categoria */}
@@ -486,13 +388,9 @@ function EditTransactionForm({
                 </p>
               ) : null}
 
-              {/* Exclusão em 2 passos inline (oculta para contas fixas para evitar recriação por ensure_month_entries) */}
+              {/* Exclusão em 2 passos inline */}
               <div className="flex flex-col gap-2 border-t border-border pt-3">
-                {isRecurring ? (
-                  <p className="px-1 text-[11px] text-fg-muted">
-                    Para parar esta conta fixa, use Encerrar em Fixas &amp; Categorias.
-                  </p>
-                ) : confirmingDelete ? (
+                {confirmingDelete ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] bg-danger-soft px-3 py-2.5">
                     <span className="text-xs font-medium text-danger">
                       Confirmar exclusão definitiva?
@@ -558,6 +456,5 @@ function EditTransactionForm({
           </div>
         </form>
       </DialogContent>
-    </Dialog>
   );
 }

@@ -5,7 +5,7 @@ Respostas diretas às dúvidas mais comuns sobre o funcionamento e as regras do 
 ---
 
 ### Por que o cartão não pede dia de fechamento e dia de vencimento?
-Porque essas datas variam com fins de semana, feriados e regras de cada banco. Em vez de tentar adivinhar e jogar a compra no mês errado, você escolhe diretamente o **mês da 1ª fatura** ao lançar a compra (e pode definir o padrão *"mês atual"* ou *"próximo mês"* em **Fixas & Categorias → Preferências**).
+Porque essas datas variam com fins de semana, feriados e regras de cada banco. Em vez de tentar adivinhar e jogar a compra no mês errado, você escolhe diretamente o **mês da 1ª fatura** ao lançar a compra (e pode definir o padrão *"mês atual"* ou *"próximo mês"* em **Ajustes → Preferências**).
 
 ### Por que no CSV a linha "Pagamento de fatura" aparece como `Não (evita dupla contagem)`?
 Porque cada parcela individual do cartão já foi listada no CSV com `Entra nos gastos? = "Sim"` (para análise por categoria). Se você somar a coluna de valores no Excel, deve filtrar fora as linhas de pagamento de fatura para não contar a mesma despesa duas vezes. Veja [Arquitetura](./arquitetura.md#3-separação-fatura-vs-parcelas-sem-dupla-contagem).
@@ -19,11 +19,6 @@ Porque cada parcela individual do cartão já foi listada no CSV com `Entra nos 
 
 ### Posso alterar ou excluir uma parcela `preexisting` ou `amortized`?
 Por integridade histórica, a RPC `toggle_loan_installment` bloqueia a alteração de parcelas marcadas como `preexisting` ou `amortized`.
-
-### O que acontece se eu editar uma conta fixa?
-Você escolhe o escopo:
-- **Só este mês:** cria ou altera apenas a linha daquele mês (`is_override = true`).
-- **Este e os próximos:** atualiza a regra (ou faz *split* preservando os meses anteriores pagos intactos) e propaga a mudança para as ocorrências pendentes futuras.
 
 ### O Folga funciona sem internet?
 - **Para consultar:** sim. Os últimos dados carregados ficam em cache no IndexedDB por até **24 horas**, e um banner discreto avisa que você está offline.

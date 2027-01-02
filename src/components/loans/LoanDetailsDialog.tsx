@@ -1,5 +1,6 @@
-import { Archive, ArchiveRestore, Loader2, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Loader2, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { EditLoanSheet } from '@/components/loans/EditLoanSheet';
 import {
   Dialog,
   DialogContent,
@@ -11,6 +12,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { SegmentedBar } from '@/components/ui/SegmentedBar';
 import { useToast } from '@/components/ui/Toast';
+import { useAnimatedDisclosureData } from '@/hooks/useAnimatedDisclosureData';
 import {
   useArchiveLoan,
   useDeleteLoan,
@@ -31,25 +33,54 @@ export interface LoanDetailsDialogProps {
 }
 
 export function LoanDetailsDialog({ item, open, onOpenChange }: LoanDetailsDialogProps) {
+  const { data: activeItem, isOpen, sessionKey } = useAnimatedDisclosureData(item, open);
+  const [editOpen, setEditOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setEditOpen(false);
+    }
+  }, [isOpen, activeItem?.loan.id]);
+
+  return (
+    <>
+      <Dialog open={isOpen} onOpenChange={onOpenChange}>
+        {activeItem ? (
+          <LoanDetailsContent
+            key={`${activeItem.loan.id}-${sessionKey}`}
+            item={activeItem}
+            onOpenChange={onOpenChange}
+            onOpenEdit={() => setEditOpen(true)}
+          />
+        ) : null}
+      </Dialog>
+
+      <EditLoanSheet
+        loan={activeItem?.loan ?? null}
+        open={editOpen && isOpen}
+        onOpenChange={setEditOpen}
+      />
+    </>
+  );
+}
+
+interface LoanDetailsContentProps {
+  item: LoanWithDetails;
+  onOpenChange: (open: boolean) => void;
+  onOpenEdit: () => void;
+}
+
+function LoanDetailsContent({ item, onOpenChange, onOpenEdit }: LoanDetailsContentProps) {
   const { showToast } = useToast();
   const toggleInst = useToggleLoanInstallment();
   const archiveLoan = useArchiveLoan();
   const deleteLoan = useDeleteLoan();
 
-  const [filter, setFilter] = useState<InstallmentFilter>('pending');
+  const [filter, setFilter] = useState<InstallmentFilter>(() =>
+    item.summary.pendingCount > 0 ? 'pending' : 'all',
+  );
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open || !item) return;
-    setFilter(item.summary.pendingCount > 0 ? 'pending' : 'all');
-    setConfirmingDelete(false);
-    setError(null);
-  }, [item, open]);
-
-  if (!item) {
-    return null;
-  }
 
   const { loan, installments, extraPayments, summary } = item;
   const visibleInstallments =
@@ -122,8 +153,7 @@ export function LoanDetailsDialog({ item, open, onOpenChange }: LoanDetailsDialo
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
+    <DialogContent
         aria-describedby="loan-details-description"
         className="flex max-h-[90dvh] flex-col overflow-hidden overflow-x-hidden overscroll-none p-0 pt-3 pb-0 md:max-w-xl md:p-0 md:pb-0"
       >
@@ -138,6 +168,17 @@ export function LoanDetailsDialog({ item, open, onOpenChange }: LoanDetailsDialo
               >
                 {isArchived ? 'Arquivado' : summary.pendingCount === 0 ? 'Quitado' : 'Ativo'}
               </Badge>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={isBusy}
+                onClick={onOpenEdit}
+                className="h-7 gap-1 px-2 text-xs text-fg-muted hover:text-fg"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>Editar</span>
+              </Button>
             </div>
             <DialogDescription id="loan-details-description" className="text-xs">
               Parcela atual <span className="font-money">{formatBRL(loan.installment_amount_cents)}</span>{' '}
@@ -406,6 +447,5 @@ export function LoanDetailsDialog({ item, open, onOpenChange }: LoanDetailsDialo
           </Button>
         </div>
       </DialogContent>
-    </Dialog>
   );
 }

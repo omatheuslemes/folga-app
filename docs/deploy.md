@@ -10,7 +10,7 @@ O Folga é publicado de forma 100% gratuita usando **Vercel** (hospedagem estát
 
 Antes do primeiro acesso em produção, confirme no painel do Supabase:
 
-1. Os 3 scripts de [`../supabase/`](../supabase/) foram executados na ordem (`001` → `002` → `003`).
+1. Os 4 scripts de [`../supabase/`](../supabase/) foram executados na ordem (`001` → `002` → `003` → `004`).
 2. O bloco complementar de `GRANT` (veja [Instalação](./instalacao.md#4-permissões-grant-obrigatórias-em-projetos-restritos)) foi executado para evitar erro `403`.
 3. Em **Authentication → URL Configuration**:
    - **Site URL:** `https://folgaone.vercel.app` (ou o domínio do seu fork).
@@ -41,7 +41,7 @@ Se a sua instância do Folga for apenas para uso próprio ou familiar:
    - `VITE_SUPABASE_ANON_KEY` → chave pública `anon` (nunca `service_role`)
 5. Clique em **Deploy**.
 
-O arquivo [`../vercel.json`](../vercel.json) já contém o rewrite SPA para evitar erro `404` ao abrir ou recarregar rotas como `/extrato`, `/cartoes` ou `/fixas`:
+O arquivo [`../vercel.json`](../vercel.json) já contém o rewrite SPA para evitar erro `404` ao abrir ou recarregar rotas como `/extrato`, `/cartoes` ou `/ajustes`:
 
 ```json
 {

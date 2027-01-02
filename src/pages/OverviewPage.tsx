@@ -17,6 +17,10 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useQuickAdd } from '@/components/layout/AppShell';
+import {
+  CategoryDetailSheet,
+  type CategoryDetailSheetCategory,
+} from '@/components/overview/CategoryDetailSheet';
 import { OverdueSection } from '@/components/statement/OverdueSection';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -71,6 +75,9 @@ export function OverviewPage() {
 
   const thisMonth = useMemo(() => currentMonthKey(), []);
   const [monthKey, setMonthKey] = useState<string>(thisMonth);
+  const [selectedCategory, setSelectedCategory] = useState<CategoryDetailSheetCategory | null>(
+    null,
+  );
 
   const statementQuery = useMonthStatement(monthKey);
   const balanceQuery = useCashBalance();
@@ -355,7 +362,7 @@ export function OverviewPage() {
                   Saldo atual
                 </span>
                 <Link
-                  to="/fixas?tab=preferencias"
+                  to="/ajustes?tab=preferencias"
                   className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-fg-muted underline-offset-2 transition hover:text-fg hover:underline"
                 >
                   <span>Ajustar</span>
@@ -661,35 +668,55 @@ export function OverviewPage() {
                   </p>
                 </div>
               ) : (
-                <ul className="flex flex-col gap-3">
+                <ul className="flex flex-col gap-1.5">
                   {categoryBreakdown.map((cat) => {
                     const Icon = getCategoryIcon(cat.icon);
                     return (
-                      <li key={cat.categoryId ?? 'uncategorized'} className="flex flex-col gap-1.5">
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="flex min-w-0 items-center gap-2 font-medium text-fg">
-                            <span
-                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] bg-surface-subtle"
-                              style={{ color: cat.color }}
-                            >
-                              <Icon className="h-3.5 w-3.5" />
+                      <li key={cat.categoryId ?? 'uncategorized'}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedCategory({
+                              name: cat.name,
+                              color: cat.color,
+                              icon: cat.icon,
+                              filterTarget: cat.filterTarget,
+                            })
+                          }
+                          className="group -mx-2 flex w-[calc(100%+1rem)] cursor-pointer flex-col gap-1.5 rounded-xl px-2 py-2 text-left transition hover:bg-surface-subtle/70 active:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-brand"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="flex min-w-0 items-center gap-2 font-medium text-fg">
+                              <span
+                                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] bg-surface-subtle"
+                                style={{ color: cat.color }}
+                              >
+                                <Icon className="h-3.5 w-3.5" />
+                              </span>
+                              <span className="truncate">{cat.name}</span>
                             </span>
-                            <span className="truncate">{cat.name}</span>
-                          </span>
-                          <span className="font-money shrink-0 text-fg">
-                            <strong className="font-semibold">{formatBRL(cat.amountCents)}</strong>
-                            <span className="ml-1.5 text-[11px] text-fg-muted">{cat.percent}%</span>
-                          </span>
-                        </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
-                          <div
-                            className="h-full rounded-full transition-[width] duration-200"
-                            style={{
-                              width: `${Math.max(cat.percent, cat.amountCents > 0 ? 2 : 0)}%`,
-                              backgroundColor: cat.color,
-                            }}
-                          />
-                        </div>
+                            <span className="flex shrink-0 items-center gap-1 text-fg">
+                              <span className="font-money">
+                                <strong className="font-semibold">
+                                  {formatBRL(cat.amountCents)}
+                                </strong>
+                                <span className="ml-1.5 text-[11px] text-fg-muted">
+                                  {cat.percent}%
+                                </span>
+                              </span>
+                              <ChevronRight className="h-3.5 w-3.5 text-fg-muted transition-transform group-hover:translate-x-0.5" />
+                            </span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
+                            <div
+                              className="h-full rounded-full transition-[width] duration-200"
+                              style={{
+                                width: `${Math.max(cat.percent, cat.amountCents > 0 ? 2 : 0)}%`,
+                                backgroundColor: cat.color,
+                              }}
+                            />
+                          </div>
+                        </button>
                       </li>
                     );
                   })}
@@ -783,6 +810,18 @@ export function OverviewPage() {
           </Card>
         </section>
       )}
+
+      <CategoryDetailSheet
+        category={selectedCategory}
+        monthKey={monthKey}
+        statement={statement}
+        open={selectedCategory !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setSelectedCategory(null);
+          }
+        }}
+      />
     </div>
   );
 }

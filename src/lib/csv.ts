@@ -22,7 +22,6 @@ export interface FolgaCsvRow {
   competence: string;
   origin:
     | 'Lançamento'
-    | 'Conta fixa'
     | 'Cartão'
     | 'Pagamento de fatura'
     | 'Financiamento'
@@ -348,7 +347,7 @@ export async function exportFolgaCsv(
       sortKey: `${tx.competence_month}|${tx.occurred_on}|1|${tx.id}`,
       date: tx.occurred_on,
       competence: tx.competence_month,
-      origin: tx.recurring_rule_id !== null ? 'Conta fixa' : 'Lançamento',
+      origin: 'Lançamento',
       type: isIncome ? 'Entrada' : 'Saída',
       description: tx.title,
       categoryOrCard: categoryName || 'Sem categoria',

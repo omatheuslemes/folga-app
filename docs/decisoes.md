@@ -25,10 +25,10 @@ Registro conciso das principais decisões técnicas tomadas no **Folga**, preser
 
 ---
 
-## ADR-04: Recorrências como molde + materialização idempotente + *split*
-- **Contexto:** Gerar anos de lançamentos futuros polui o banco e dificulta reajustes (ex.: aumento do aluguel ou da internet).
-- **Decisão:** Armazenar regras em `recurring_rules` e materializar cada mês sob demanda via `ensure_month_entries` (idempotente com índice único parcial). Edições *"só este mês"* marcam `is_override = true`; edições *"este e os próximos"* (`update_recurring_rule_scope`) executam **split atômico**, preservando todo o histórico pago sem duplicar linhas.
-- **Consequências:** Histórico imutável, zero duplicidade e consultas mensais leves.
+## ADR-04: Recorrências como molde + materialização idempotente + *split* *(Superada na v1.1.0)*
+- **Contexto:** Na v0.1.0, o app mantinha regras recorrentes em `recurring_rules` materializadas sob demanda via `ensure_month_entries`, com *split* atômico para edições futuras.
+- **Decisão atual (v1.1.0):** **Superada.** O módulo de Contas Fixas / Recorrências foi removido completamente via migration `supabase/004_remove_recurring.sql` (drop das RPCs `ensure_month_entries`, `update_recurring_rule_scope` e `stop_recurring_rule`, das colunas `transactions.recurring_rule_id` e `transactions.is_override`, e da tabela `recurring_rules`).
+- **Consequências:** Modelo mais simples (10 tabelas e 6 RPCs), leitura mensal 100% passiva e mais rápida, menor fricção cognitiva e exclusão por *swipe* liberada para todos os lançamentos em `transactions`.
 
 ---
 

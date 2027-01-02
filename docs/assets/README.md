@@ -10,7 +10,7 @@ Esta pasta guarda as capturas de tela e GIFs referenciados na seção **Demonstr
 | `extrato.png` | Extrato (`/extrato`) | Desktop `1440×900` ou mobile `390×844` |
 | `cartoes-financiamentos.png` | Cartões & Financiamentos (`/cartoes`) | Desktop `1440×900` ou mobile `390×844` |
 | `lancamento-rapido.png` | Modal `QuickAddSheet` (`+`) | Mobile `390×844` (mostrando as abas) |
-| `fixas-categorias.png` | Fixas & Categorias (`/fixas`) | Desktop `1440×900` ou mobile `390×844` |
+| `ajustes.png` | Ajustes (`/ajustes`) | Desktop `1440×900` ou mobile `390×844` |
 
 > [!CAUTION]
 > **Privacidade e segurança:** nunca envie capturas contendo dados financeiros reais, e-mails pessoais reais, URLs privadas do Supabase ou chaves de API. Use uma conta de demonstração com valores totalmente fictícios antes de gerar os prints.

@@ -22,7 +22,6 @@ import type {
   CategoryKind,
   LoanExtraPaymentStrategy,
   LoanStatus,
-  RecurringEditScope,
   TableRow,
   TransactionKind,
   TransactionStatus,
@@ -295,7 +294,6 @@ export function useCreateCategory() {
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cardMonthDetailsAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.loansAll(uid) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.recurringRules(uid) }),
       ]);
     },
   });
@@ -351,7 +349,6 @@ export function useUpdateCategory() {
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cardMonthDetailsAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.loansAll(uid) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.recurringRules(uid) }),
       ]);
     },
   });
@@ -387,7 +384,6 @@ export function useArchiveCategory() {
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cardMonthDetailsAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.loansAll(uid) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.recurringRules(uid) }),
       ]);
     },
   });
@@ -730,7 +726,9 @@ export interface StatementCardInstallment {
   installment_number: number;
   installments_count: number;
   category_id: string | null;
+  is_override: boolean;
   description: string;
+  total_cents: number;
   purchased_on: string | null;
   notes: string | null;
 }
@@ -769,15 +767,6 @@ export function useMonthStatement(monthKey: string) {
     queryFn: async (): Promise<MonthStatementData> => {
       const { client, userId: uid } = getAuthenticatedClient(userId);
 
-      // Materializa contas fixas de forma idempotente quando online.
-      if (typeof navigator === 'undefined' || navigator.onLine) {
-        try {
-          await client.rpc('ensure_month_entries', { p_month: monthKey });
-        } catch {
-          // Silenciosamente ignora se offline ou falha transitória de rede.
-        }
-      }
-
       const [txRes, instRes, billPayRes, cardsRes, categoriesRes, loanInstRes, loanExtraRes] =
         await Promise.all([
           client
@@ -790,7 +779,7 @@ export function useMonthStatement(monthKey: string) {
           client
             .from('card_installments')
             .select(
-              'id, card_id, purchase_id, billing_month, amount_cents, installment_number, installments_count, category_id',
+              'id, card_id, purchase_id, billing_month, amount_cents, installment_number, installments_count, category_id, is_override',
             )
             .eq('user_id', uid)
             .eq('billing_month', monthKey),
@@ -863,7 +852,7 @@ export function useMonthStatement(monthKey: string) {
         uniquePurchaseIds.length > 0
           ? client
               .from('card_purchases')
-              .select('id, description, purchased_on, notes')
+              .select('id, description, total_cents, purchased_on, notes')
               .eq('user_id', uid)
               .in('id', uniquePurchaseIds)
           : Promise.resolve({ data: [], error: null }),
@@ -885,11 +874,12 @@ export function useMonthStatement(monthKey: string) {
 
       const purchasesById = new Map<
         string,
-        { description: string; purchased_on: string; notes: string | null }
+        { description: string; total_cents: number; purchased_on: string; notes: string | null }
       >();
       for (const purchase of purchasesRes.data) {
         purchasesById.set(purchase.id, {
           description: purchase.description,
+          total_cents: purchase.total_cents,
           purchased_on: purchase.purchased_on,
           notes: purchase.notes,
         });
@@ -930,6 +920,7 @@ export function useMonthStatement(monthKey: string) {
         return {
           ...inst,
           description: purchase?.description ?? 'Compra no cartão',
+          total_cents: purchase?.total_cents ?? inst.amount_cents,
           purchased_on: purchase?.purchased_on ?? null,
           notes: purchase?.notes ?? null,
         };
@@ -991,7 +982,7 @@ export function useMonthStatement(monthKey: string) {
 
 /**
  * Busca exclusivamente pendências reais existentes no banco em meses anteriores
- * ao mês corrente, sem materializar contas fixas retroativamente.
+ * ao mês corrente.
  */
 export function useOverdueItems() {
   const { user } = useAuth();
@@ -1150,7 +1141,6 @@ export interface UpdateTransactionInput {
   status: TransactionStatus;
   paidOn: string | null;
   notes: string | null;
-  isOverride?: boolean;
 }
 
 export function useUpdateTransaction() {
@@ -1173,7 +1163,6 @@ export function useUpdateTransaction() {
         status: TransactionStatus;
         paid_on: string | null;
         notes: string | null;
-        is_override?: boolean;
       } = {
         title: input.title.trim(),
         amount_cents: Math.trunc(input.amountCents),
@@ -1184,10 +1173,6 @@ export function useUpdateTransaction() {
         paid_on: resolvedPaidOn,
         notes: trimmedNotes,
       };
-
-      if (input.isOverride !== undefined) {
-        updatePayload.is_override = input.isOverride;
-      }
 
       const { error } = await client
         .from('transactions')
@@ -1961,6 +1946,68 @@ export function useApplyLoanAmortization() {
     },
   });
 }
+export interface UpdateLoanInput {
+  loanId: string;
+  name: string;
+  categoryId: string | null;
+  dueDay: number | null;
+  notes: string | null;
+}
+
+export function useUpdateLoan() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (input: UpdateLoanInput): Promise<void> => {
+      const { client, userId } = getAuthenticatedClient(user?.id);
+
+      const trimmedName = input.name.trim();
+      if (trimmedName.length === 0 || trimmedName.length > 80) {
+        throw new Error('O nome do contrato deve ter entre 1 e 80 caracteres.');
+      }
+
+      let normalizedDueDay: number | null = null;
+      if (input.dueDay !== null) {
+        const parsedDay = Number(input.dueDay);
+        if (!Number.isInteger(parsedDay) || parsedDay < 1 || parsedDay > 31) {
+          throw new Error('O dia de vencimento deve estar entre 1 e 31.');
+        }
+        normalizedDueDay = parsedDay;
+      }
+
+      const trimmedNotes = input.notes?.trim() ? input.notes.trim() : null;
+      if (trimmedNotes !== null && trimmedNotes.length > 300) {
+        throw new Error('As observações devem ter no máximo 300 caracteres.');
+      }
+
+      const { error } = await client
+        .from('loans')
+        .update({
+          name: trimmedName,
+          category_id: input.categoryId,
+          due_day: normalizedDueDay,
+          notes: trimmedNotes,
+        })
+        .eq('id', input.loanId)
+        .eq('user_id', userId);
+
+      if (error) {
+        throw new Error(translateDbError(error));
+      }
+    },
+    onSuccess: async () => {
+      const uid = user?.id;
+      if (!uid) return;
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.loansAll(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
+      ]);
+    },
+  });
+}
+
 export interface ArchiveLoanInput {
   loanId: string;
   status: LoanStatus;
@@ -2020,253 +2067,6 @@ export function useDeleteLoan() {
         queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
-      ]);
-    },
-  });
-}
-
-// =============================================================================
-// Contas Fixas / Recorrências
-// =============================================================================
-
-export interface RecurringRuleWithCategory extends TableRow<'recurring_rules'> {
-  category: StatementCategoryRef | null;
-}
-
-export function useRecurringRules() {
-  const { user } = useAuth();
-  const userId = user?.id;
-
-  return useQuery({
-    queryKey: queryKeys.recurringRules(userId ?? 'anon'),
-    enabled: Boolean(supabase && userId),
-    queryFn: async (): Promise<RecurringRuleWithCategory[]> => {
-      const { client, userId: uid } = getAuthenticatedClient(userId);
-
-      const [rulesRes, categoriesRes] = await Promise.all([
-        client
-          .from('recurring_rules')
-          .select('*')
-          .eq('user_id', uid)
-          .order('is_active', { ascending: false })
-          .order('kind', { ascending: true })
-          .order('title', { ascending: true }),
-        client
-          .from('categories')
-          .select('id, name, kind, icon, color')
-          .eq('user_id', uid),
-      ]);
-
-      if (rulesRes.error) {
-        throw new Error(translateDbError(rulesRes.error));
-      }
-      if (categoriesRes.error) {
-        throw new Error(translateDbError(categoriesRes.error));
-      }
-
-      const categoriesById = new Map<string, StatementCategoryRef>();
-      for (const category of categoriesRes.data) {
-        categoriesById.set(category.id, category);
-      }
-
-      return rulesRes.data.map((rule) => ({
-        ...rule,
-        category: rule.category_id ? (categoriesById.get(rule.category_id) ?? null) : null,
-      }));
-    },
-  });
-}
-
-export interface CreateRecurringRuleInput {
-  kind: TransactionKind;
-  title: string;
-  categoryId: string | null;
-  amountCents: number;
-  dueDay: number | null;
-  startMonth: string;
-  notes?: string | null;
-}
-
-export function useCreateRecurringRule() {
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (input: CreateRecurringRuleInput): Promise<TableRow<'recurring_rules'>> => {
-      const { client, userId } = getAuthenticatedClient(user?.id);
-      const trimmedTitle = input.title.trim();
-      const amountCents = Math.trunc(input.amountCents);
-      const trimmedNotes = input.notes?.trim() ? input.notes.trim() : null;
-
-      if (trimmedTitle.length === 0 || trimmedTitle.length > 80) {
-        throw new Error('O título deve ter entre 1 e 80 caracteres.');
-      }
-      if (amountCents <= 0) {
-        throw new Error('Informe um valor maior que R$ 0,00.');
-      }
-      if (input.dueDay !== null && (input.dueDay < 1 || input.dueDay > 31)) {
-        throw new Error('O dia de vencimento deve estar entre 1 e 31.');
-      }
-
-      const { data, error } = await client
-        .from('recurring_rules')
-        .insert({
-          user_id: userId,
-          kind: input.kind,
-          title: trimmedTitle,
-          category_id: input.categoryId,
-          amount_cents: amountCents,
-          due_day: input.dueDay !== null ? Math.trunc(input.dueDay) : null,
-          start_month: input.startMonth,
-          is_active: true,
-          notes: trimmedNotes,
-        })
-        .select('*')
-        .single();
-
-      if (error) {
-        throw new Error(translateDbError(error));
-      }
-
-      if (typeof navigator === 'undefined' || navigator.onLine) {
-        try {
-          await client.rpc('ensure_month_entries', { p_month: input.startMonth });
-        } catch {
-          // A materialização será repetida automaticamente no próximo acesso ao mês.
-        }
-      }
-
-      return data;
-    },
-    onSuccess: async () => {
-      const uid = user?.id;
-      if (!uid) return;
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.recurringRules(uid) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
-      ]);
-    },
-  });
-}
-
-export interface UpdateRecurringRuleScopeInput {
-  ruleId: string;
-  effectiveMonth: string;
-  scope: RecurringEditScope;
-  title: string;
-  categoryId: string | null;
-  amountCents: number;
-  dueDay?: number | null;
-  notes?: string | null;
-}
-
-export function useUpdateRecurringRuleScope() {
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (input: UpdateRecurringRuleScopeInput): Promise<string> => {
-      const { client } = getAuthenticatedClient(user?.id);
-      const trimmedNotes = input.notes?.trim() ? input.notes.trim() : null;
-
-      const { data, error } = await client.rpc('update_recurring_rule_scope', {
-        p_rule_id: input.ruleId,
-        p_effective_month: input.effectiveMonth,
-        p_scope: input.scope,
-        p_title: input.title.trim(),
-        p_category_id: input.categoryId,
-        p_amount_cents: Math.trunc(input.amountCents),
-        p_due_day:
-          input.dueDay !== undefined && input.dueDay !== null
-            ? Math.trunc(input.dueDay)
-            : null,
-        p_notes: trimmedNotes,
-      });
-
-      if (error) {
-        throw new Error(translateDbError(error));
-      }
-      return data;
-    },
-    onSuccess: async () => {
-      const uid = user?.id;
-      if (!uid) return;
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.recurringRules(uid) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
-      ]);
-    },
-  });
-}
-
-export interface StopRecurringRuleInput {
-  ruleId: string;
-  effectiveMonth: string;
-  deleteFuturePending?: boolean;
-}
-
-export function useStopRecurringRule() {
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (input: StopRecurringRuleInput): Promise<void> => {
-      const { client } = getAuthenticatedClient(user?.id);
-
-      const { error } = await client.rpc('stop_recurring_rule', {
-        p_rule_id: input.ruleId,
-        p_effective_month: input.effectiveMonth,
-        p_delete_future_pending: input.deleteFuturePending ?? true,
-      });
-
-      if (error) {
-        throw new Error(translateDbError(error));
-      }
-    },
-    onSuccess: async () => {
-      const uid = user?.id;
-      if (!uid) return;
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.recurringRules(uid) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.overdueAll(uid) }),
-      ]);
-    },
-  });
-}
-
-export function useReactivateRecurringRule() {
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (ruleId: string): Promise<void> => {
-      const { client, userId } = getAuthenticatedClient(user?.id);
-
-      const { error } = await client
-        .from('recurring_rules')
-        .update({
-          is_active: true,
-          end_month: null,
-        })
-        .eq('id', ruleId)
-        .eq('user_id', userId);
-
-      if (error) {
-        throw new Error(translateDbError(error));
-      }
-    },
-    onSuccess: async () => {
-      const uid = user?.id;
-      if (!uid) return;
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.recurringRules(uid) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.statementAll(uid) }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.cashBalance(uid) }),
       ]);
     },
   });

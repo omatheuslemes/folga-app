@@ -9,7 +9,7 @@ Guia rápido para diagnosticar e corrigir os erros mais comuns ao rodar, configu
 **Causa mais comum:** projetos Supabase com privilégios restritos no schema `public` bloqueiam acesso às tabelas pela role `authenticated` quando não há `GRANT` explícito — mesmo com as políticas RLS ativas.
 
 **Solução:**
-1. Confirme que você executou os scripts `001`, `002` e `003` na ordem exata.
+1. Confirme que você executou os scripts `001`, `002`, `003` e `004` na ordem exata.
 2. No **SQL Editor** do Supabase, execute este bloco complementar:
 
 ```sql
@@ -19,7 +19,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public.user_settings,
   public.categories,
   public.cards,
-  public.recurring_rules,
   public.transactions,
   public.card_purchases,
   public.card_installments,
@@ -33,7 +32,6 @@ REVOKE ALL ON TABLE
   public.user_settings,
   public.categories,
   public.cards,
-  public.recurring_rules,
   public.transactions,
   public.card_purchases,
   public.card_installments,
@@ -95,7 +93,7 @@ Ocorre quando a opção **Allow new users to sign up** foi desligada em **Authen
 
 ---
 
-## Erro `404` ao recarregar `/extrato`, `/cartoes` ou `/fixas`
+## Erro `404` ao recarregar `/extrato`, `/cartoes` ou `/ajustes`
 
 - **Na Vercel:** confirme que [`../vercel.json`](../vercel.json) está presente na raiz do repositório.
 - **Em outra hospedagem estática:** configure uma regra de rewrite/fallback redirecionando todas as rotas desconhecidas para `/index.html` com status `200`.

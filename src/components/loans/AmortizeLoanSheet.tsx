@@ -1,5 +1,5 @@
 import { Info, Loader2 } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useToast } from '@/components/ui/Toast';
+import { useAnimatedDisclosureData } from '@/hooks/useAnimatedDisclosureData';
 import { useApplyLoanAmortization, type LoanWithDetails } from '@/hooks/useFinanceData';
 import { cn } from '@/lib/cn';
 import { todayISODate } from '@/lib/dates';
@@ -34,9 +35,29 @@ export interface AmortizeLoanSheetProps {
 }
 
 export function AmortizeLoanSheet({ item, open, onOpenChange }: AmortizeLoanSheetProps) {
+  const { data: activeItem, isOpen, sessionKey } = useAnimatedDisclosureData(item, open);
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      {activeItem ? (
+        <AmortizeLoanForm
+          key={`${activeItem.loan.id}-${sessionKey}`}
+          item={activeItem}
+          onOpenChange={onOpenChange}
+        />
+      ) : null}
+    </Dialog>
+  );
+}
+
+interface AmortizeLoanFormProps {
+  item: LoanWithDetails;
+  onOpenChange: (open: boolean) => void;
+}
+
+function AmortizeLoanForm({ item, onOpenChange }: AmortizeLoanFormProps) {
   const { showToast } = useToast();
   const applyAmortization = useApplyLoanAmortization();
-  const wasOpenRef = useRef(false);
 
   const [draftId, setDraftId] = useState<string>(() => createDraftId());
   const [strategy, setStrategy] = useState<LoanExtraPaymentStrategy>('reduce_term');
@@ -47,25 +68,6 @@ export function AmortizeLoanSheet({ item, open, onOpenChange }: AmortizeLoanShee
   const [paymentDate, setPaymentDate] = useState(() => todayISODate());
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (open && !wasOpenRef.current) {
-      setDraftId(createDraftId());
-      setStrategy('reduce_term');
-      setAmountText('');
-      setInstallmentsToSettleInput('1');
-      setSettleTouched(false);
-      setNewInstallmentText('');
-      setPaymentDate(todayISODate());
-      setNotes('');
-      setError(null);
-    }
-    wasOpenRef.current = open;
-  }, [open]);
-
-  if (!item) {
-    return null;
-  }
 
   const { loan, summary } = item;
   const pendingCount = summary.pendingCount;
@@ -153,8 +155,7 @@ export function AmortizeLoanSheet({ item, open, onOpenChange }: AmortizeLoanShee
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
+    <DialogContent
         aria-describedby="amortize-loan-description"
         className="flex max-h-[90dvh] flex-col overflow-hidden overflow-x-hidden overscroll-none p-0 pt-3 pb-0 md:max-w-lg md:p-0 md:pb-0"
       >
@@ -347,6 +348,5 @@ export function AmortizeLoanSheet({ item, open, onOpenChange }: AmortizeLoanShee
           </div>
         </form>
       </DialogContent>
-    </Dialog>
   );
 }
